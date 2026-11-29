@@ -40,17 +40,16 @@ export const BrightnessEffect = GObject.registerClass(
 );
 
 export const SaturationEffect = GObject.registerClass(
-    class SaturationEffect extends Shell.GLSLEffect {
+    class SaturationEffect extends Clutter.ShaderEffect {
         _init(params) {
             super._init(params);
             this._saturation = 1.0;
-            this._saturationLocation = this.get_uniform_location("saturation");
-            this.set_uniform_float(this._saturationLocation, 1, [
+            this.set_uniform_float("saturation", 1, [
                 this._saturation,
             ]);
         }
 
-        vfunc_build_pipeline() {
+        vfunc_get_static_snippet() {
             const declarations = `
                 uniform float saturation;
             `;
@@ -61,18 +60,17 @@ export const SaturationEffect = GObject.registerClass(
                     0.0, 1.0
                 );
             `;
-            this.add_glsl_snippet(
+            return Cogl.Snippet.new(
                 Cogl.SnippetHook.FRAGMENT,
                 declarations,
                 code,
-                false,
             );
         }
 
         setSaturation(value) {
             if (this._saturation === value) return;
             this._saturation = value;
-            this.set_uniform_float(this._saturationLocation, 1, [value]);
+            this.set_uniform_float("saturation", 1, [value]);
             this.queue_repaint();
         }
     },
@@ -99,16 +97,15 @@ export const BlurEffect = GObject.registerClass(
 );
 
 export const GrainEffect = GObject.registerClass(
-    class GrainEffect extends Shell.GLSLEffect {
+    class GrainEffect extends Clutter.ShaderEffect {
         _init(params) {
             super._init(params);
             this._amount = 0.0;
-            this._amountLocation = this.get_uniform_location("grain_amount");
             this._actor = null;
-            this.set_uniform_float(this._amountLocation, 1, [this._amount]);
+            this.set_uniform_float("grain_amount", 1, [this._amount]);
         }
 
-        vfunc_build_pipeline() {
+        vfunc_get_static_snippet() {
             const declarations = `
                 uniform float grain_amount;
 
@@ -132,11 +129,10 @@ export const GrainEffect = GObject.registerClass(
         1.0
     );
 `;
-            this.add_glsl_snippet(
+            return Cogl.Snippet.new(
                 Cogl.SnippetHook.FRAGMENT,
                 declarations,
                 code,
-                false,
             );
         }
 
@@ -144,7 +140,7 @@ export const GrainEffect = GObject.registerClass(
             const value = (percent / 100) * 0.2;
             if (this._amount === value) return;
             this._amount = value;
-            this.set_uniform_float(this._amountLocation, 1, [value]);
+            this.set_uniform_float("grain_amount", 1, [value]);
             this.queue_repaint();
             this._actor?.queue_redraw();
         }
