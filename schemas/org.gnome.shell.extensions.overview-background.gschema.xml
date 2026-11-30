@@ -339,10 +339,27 @@
                 завжди, ніколи, або лише при наведенні вказівника.</description>
         </key>
 
+        <key name="app-grid-hidden-apps" type="as">
+
+            <default>[]</default>
+
+            <summary>Приховані програми сітки</summary>
+
+            <description>Ідентифікатори .desktop-файлів програм, прихованих із сітки програм Alt Overview.</description>
+
+        </key>
+
+
         <key name="app-grid-show-open-desktop-file" type="b">
             <default>false</default>
             <summary>Показувати пункт для відкриття desktop-файлу</summary>
             <description>Додавати до контекстного меню іконок AppGrid пункт «Відкрити .desktop».</description>
+        </key>
+
+        <key name="app-grid-show-hide-app" type="b">
+            <default>true</default>
+            <summary>Показувати пункт для приховування іконки</summary>
+            <description>Додавати до контекстного меню іконок App Grid пункт «Приховати іконку».</description>
         </key>
 
         <key name="app-grid-icon-hover-curve" type="s">

@@ -9,6 +9,7 @@ import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { IconAnimator } from "./iconAnimations.js";
 import { RunningIndicators } from "./runningIndicators.js";
 import { FolderDragDiagnostics } from "./folderDragDiagnostics.js";
+import { HiddenAppsController } from "./hiddenAppsController.js";
 import {
     APP_ICON_SIZES,
     APP_ICON_TILE_SIZE,
@@ -45,6 +46,7 @@ export class IconInteractionController {
     constructor(settings, appDisplay) {
         this._settings = settings;
         this._appDisplay = appDisplay;
+        this._hiddenAppsController = new HiddenAppsController(settings, appDisplay);
         this._runningIndicators = new RunningIndicators(settings);
         this._geometryDiagnostics = new IconGridGeometryDiagnostics();
         this._appearanceController = new IconAppearanceController(
@@ -87,7 +89,11 @@ export class IconInteractionController {
 
         this._openDesktopFileMenuChangedId = settings.connect(
             "changed::app-grid-show-open-desktop-file",
-            () => this._updateOpenDesktopFileMenuItems(),
+            () => this._updateContextMenuItems(),
+        );
+        this._hideAppMenuChangedId = settings.connect(
+            "changed::app-grid-show-hide-app",
+            () => this._updateContextMenuItems(),
         );
     }
 
@@ -153,6 +159,8 @@ export class IconInteractionController {
     }
 
     disable() {
+        this._hiddenAppsController?.destroy();
+        this._hiddenAppsController = null;
         this._folderDragDiagnosticsController?.destroy();
         this._folderDragDiagnosticsController = null;
 
@@ -196,6 +204,11 @@ export class IconInteractionController {
         if (this._openDesktopFileMenuChangedId) {
             this._settings.disconnect(this._openDesktopFileMenuChangedId);
             this._openDesktopFileMenuChangedId = 0;
+        }
+
+        if (this._hideAppMenuChangedId) {
+            this._settings.disconnect(this._hideAppMenuChangedId);
+            this._hideAppMenuChangedId = 0;
         }
 
         if (this._viewLoadedId) {
@@ -261,6 +274,10 @@ export class IconInteractionController {
 
             if (item._chOpenDesktopFileMenuItem)
                 item._chOpenDesktopFileMenuItem.visible = false;
+
+            if (item._chHideAppMenuItem)
+                item._chHideAppMenuItem.visible = false;
+            item._chHiddenAppsController = null;
 
             if (item._chOriginalPopupMenu) {
                 if (item._chPopupMenuHadOwnProperty)
@@ -590,6 +607,7 @@ export class IconInteractionController {
         item.popupMenu = function (...args) {
             const result = originalPopupMenu.apply(this, args);
             controller._ensureOpenDesktopFileMenu(this);
+            controller._ensureHideAppMenu(this);
             controller._ensureContextMenuHoverHandler(this);
             return result;
         };
@@ -678,12 +696,13 @@ export class IconInteractionController {
         if (!item._chOpenDesktopFileMenuItem && !enabled) return;
 
         if (item._chOpenDesktopFileMenu !== menu) {
-            const menuItem = new PopupMenu.PopupMenuItem("Відкрити .desktop");
+            const menuItem = new PopupMenu.PopupMenuItem("Відкрити файл .desktop");
             menuItem.connect("activate", () => {
                 openDesktopFileForIcon(item);
                 Main.overview.hide();
             });
-            menu.addMenuItem(menuItem);
+            const items = menu._getMenuItems?.() ?? [];
+            menu.addMenuItem(menuItem, Math.max(0, items.length - 1));
 
             item._chOpenDesktopFileMenu = menu;
             item._chOpenDesktopFileMenuItem = menuItem;
@@ -692,7 +711,47 @@ export class IconInteractionController {
         item._chOpenDesktopFileMenuItem.visible = enabled;
     }
 
-    _updateOpenDesktopFileMenuItems() {
+    _ensureHideAppMenu(item) {
+        const menu = item?._menu;
+        if (!menu || !this._isActorUsable(menu)) return;
+        if (item.has_style_class_name?.("app-folder")) return;
+
+        const app = item.app;
+        const appId = app?.get_id?.();
+        if (!appId || !appId.endsWith(".desktop")) return;
+
+        const enabled = this._settings.get_boolean("app-grid-show-hide-app");
+
+        if (item._chHideAppMenu === menu && item._chHideAppMenuItem) {
+            // The menu item may survive an Overview hide/show cycle. Refresh
+            // its controller reference instead of retaining an old instance.
+            item._chHiddenAppsController = this._hiddenAppsController;
+            item._chHideAppMenuItem.visible = enabled;
+            return;
+        }
+
+        if (!enabled) return;
+
+        const menuItem = new PopupMenu.PopupMenuItem("Приховати іконку");
+        menuItem.connect("activate", () => {
+            const currentApp = item.app;
+            const currentAppId = currentApp?.get_id?.();
+            if (!currentAppId) return;
+
+            const sourcePath =
+                currentApp.get_app_info?.()?.get_filename?.() ?? null;
+            item._chHiddenAppsController?.hideApp(currentAppId, sourcePath);
+        });
+        item._chHiddenAppsController = this._hiddenAppsController;
+
+        // Insert before the last existing item to keep it penultimate.
+        const items = menu._getMenuItems?.() ?? [];
+        menu.addMenuItem(menuItem, Math.max(0, items.length - 1));
+        item._chHideAppMenu = menu;
+        item._chHideAppMenuItem = menuItem;
+    }
+
+    _updateContextMenuItems() {
         const grid = this._appDisplay?._grid;
         if (!grid) return;
 
@@ -700,6 +759,7 @@ export class IconInteractionController {
             const item = grid.get_child_at_index(index);
             if (item?._menu && !item.has_style_class_name?.("app-folder")) {
                 this._ensureOpenDesktopFileMenu(item);
+                this._ensureHideAppMenu(item);
             }
         }
     }

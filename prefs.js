@@ -943,7 +943,7 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
         page.add(contextMenuGroup);
 
         const desktopFileRow = new Adw.ActionRow({
-            title: _("Відкрити .desktop"),
+            title: _("Відкрити файл .desktop"),
         });
         const desktopFileSwitch = new Gtk.Switch({
             valign: Gtk.Align.CENTER,
@@ -957,11 +957,277 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
         desktopFileRow.add_suffix(desktopFileSwitch);
         desktopFileRow.activatable_widget = desktopFileSwitch;
         contextMenuGroup.add(desktopFileRow);
+
+        this._buildHiddenAppsExpander(contextMenuGroup, window, settings);
     }
 
-    // Спільний будівник рядка напрямку прокручування. За замовчуванням
-    // створює окрему групу "Орієнтація"; сітка програм додає рядок до
-    // наявної групи "Розкладка".
+    _buildHiddenAppsExpander(contextMenuGroup, window, settings) {
+        const hiddenAppsExpander = new Adw.ExpanderRow({
+            title: _("Приховати іконку"),
+        });
+        const hideAppSwitch = new Gtk.Switch({
+            valign: Gtk.Align.CENTER,
+        });
+        settings.bind(
+            "app-grid-show-hide-app",
+            hideAppSwitch,
+            "active",
+            Gio.SettingsBindFlags.DEFAULT,
+        );
+        hiddenAppsExpander.add_suffix(hideAppSwitch);
+        contextMenuGroup.add(hiddenAppsExpander);
+
+        const addRow = new Adw.ActionRow({
+            title: _("Додати програму до прихованих"),
+        });
+        const addButton = new Gtk.Button({
+            icon_name: "list-add-symbolic",
+            tooltip_text: _("Додати програму до прихованих"),
+            valign: Gtk.Align.CENTER,
+        });
+        addButton.add_css_class("success");
+        addRow.add_suffix(addButton);
+        hiddenAppsExpander.add_row(addRow);
+
+        const appRows = [];
+
+        const getAppName = (desktopId) => {
+            const userDesktopPath = GLib.build_filenamev([
+                GLib.get_user_data_dir(),
+                "applications",
+                desktopId,
+            ]);
+
+            try {
+                const keyFile = new GLib.KeyFile();
+                keyFile.load_from_file(
+                    userDesktopPath,
+                    GLib.KeyFileFlags.NONE,
+                );
+                const name = keyFile.get_locale_string(
+                    "Desktop Entry",
+                    "Name",
+                    null,
+                );
+                if (name) return name;
+            } catch (_error) {
+                // The user-level override may not have been created yet.
+            }
+
+            try {
+                const appInfo = Gio.DesktopAppInfo.new(desktopId);
+                return appInfo?.get_display_name?.() ?? desktopId.replace(/\.desktop$/, "");
+            } catch (_error) {
+                return desktopId.replace(/\.desktop$/, "");
+            }
+        };
+
+        const refreshRows = () => {
+            for (const row of appRows)
+                hiddenAppsExpander.remove_row(row);
+            appRows.length = 0;
+
+            for (const desktopId of settings.get_strv("app-grid-hidden-apps")) {
+                const row = new Adw.ActionRow({
+                    title: getAppName(desktopId),
+                });
+                const removeButton = new Gtk.Button({
+                    icon_name: "list-remove-symbolic",
+                    tooltip_text: _("Відновити іконку"),
+                    valign: Gtk.Align.CENTER,
+                });
+                removeButton.add_css_class("destructive-action");
+                removeButton.connect("clicked", () => {
+                    const updated = settings
+                        .get_strv("app-grid-hidden-apps")
+                        .filter((id) => id !== desktopId);
+                    settings.set_strv("app-grid-hidden-apps", updated);
+                });
+                row.add_suffix(removeButton);
+                hiddenAppsExpander.add_row(row);
+                appRows.push(row);
+            }
+        };
+
+        const openChooser = () => {
+            const currentHidden = new Set(
+                settings.get_strv("app-grid-hidden-apps"),
+            );
+            const applicationsById = new Map();
+
+            for (const appInfo of Gio.AppInfo.get_all() ?? []) {
+                const desktopId = appInfo.get_id?.();
+                const filename = appInfo.get_filename?.();
+
+                if (
+                    !desktopId ||
+                    !desktopId.endsWith(".desktop") ||
+                    !filename ||
+                    currentHidden.has(desktopId) ||
+                    !appInfo.should_show?.()
+                )
+                    continue;
+
+                if (!applicationsById.has(desktopId)) {
+                    applicationsById.set(desktopId, {
+                        id: desktopId,
+                        name:
+                            appInfo.get_display_name?.() ??
+                            appInfo.get_name?.() ??
+                            desktopId,
+                        icon: appInfo.get_icon?.() ?? null,
+                        filename,
+                    });
+                }
+            }
+
+            const applications = [...applicationsById.values()].sort((a, b) =>
+                a.name.localeCompare(b.name),
+            );
+
+            const dialog = new Gtk.Dialog({
+                title: _("Вибір програми"),
+                transient_for: window,
+                modal: true,
+            });
+            dialog.set_default_size(520, 560);
+            dialog.add_button(_("Скасувати"), Gtk.ResponseType.CANCEL);
+            const acceptButton = dialog.add_button(
+                _("Додати"),
+                Gtk.ResponseType.ACCEPT,
+            );
+            acceptButton.set_sensitive(false);
+            dialog.set_default_response(Gtk.ResponseType.ACCEPT);
+
+            const content = new Gtk.Box({
+                orientation: Gtk.Orientation.VERTICAL,
+                spacing: 10,
+                margin_top: 12,
+                margin_bottom: 12,
+                margin_start: 12,
+                margin_end: 12,
+            });
+            dialog.get_content_area().append(content);
+
+            const searchEntry = new Gtk.SearchEntry({
+                placeholder_text: _("Пошук програми…"),
+            });
+            content.append(searchEntry);
+
+            const listBox = new Gtk.ListBox({
+                selection_mode: Gtk.SelectionMode.SINGLE,
+                activate_on_single_click: false,
+            });
+
+            for (const app of applications) {
+                const row = new Gtk.ListBoxRow({
+                    activatable: true,
+                    selectable: true,
+                });
+                row._hiddenDesktopId = app.id;
+                row._hiddenSearchText =
+                    `${app.name} ${app.id}`.toLocaleLowerCase();
+
+                const rowBox = new Gtk.Box({
+                    orientation: Gtk.Orientation.HORIZONTAL,
+                    spacing: 12,
+                    margin_top: 7,
+                    margin_bottom: 7,
+                    margin_start: 8,
+                    margin_end: 8,
+                });
+
+                if (app.icon) {
+                    rowBox.append(new Gtk.Image({
+                        gicon: app.icon,
+                        pixel_size: 32,
+                    }));
+                }
+
+                rowBox.append(new Gtk.Label({
+                    label: app.name,
+                    xalign: 0,
+                    hexpand: true,
+                }));
+                row.set_child(rowBox);
+                listBox.append(row);
+            }
+
+            if (applications.length === 0) {
+                const emptyRow = new Gtk.ListBoxRow({
+                    selectable: false,
+                    activatable: false,
+                });
+                emptyRow.set_child(new Gtk.Label({
+                    label: _("Немає доступних програм для вибору."),
+                    margin_top: 18,
+                    margin_bottom: 18,
+                    margin_start: 12,
+                    margin_end: 12,
+                }));
+                listBox.append(emptyRow);
+            }
+
+            let searchText = "";
+            listBox.set_filter_func((row) =>
+                !searchText ||
+                (row._hiddenSearchText ?? "").includes(searchText),
+            );
+            searchEntry.connect("search-changed", () => {
+                searchText = searchEntry.text.trim().toLocaleLowerCase();
+                listBox.invalidate_filter();
+            });
+
+            listBox.connect("row-selected", (_list, selectedRow) => {
+                acceptButton.set_sensitive(
+                    Boolean(selectedRow?._hiddenDesktopId),
+                );
+            });
+            listBox.connect("row-activated", (_list, selectedRow) => {
+                if (selectedRow?._hiddenDesktopId)
+                    dialog.response(Gtk.ResponseType.ACCEPT);
+            });
+
+            const scrolledWindow = new Gtk.ScrolledWindow({
+                vexpand: true,
+                hscrollbar_policy: Gtk.PolicyType.NEVER,
+                min_content_height: 360,
+            });
+            scrolledWindow.set_child(listBox);
+            content.append(scrolledWindow);
+
+            dialog.connect("response", (_dialog, response) => {
+                if (response === Gtk.ResponseType.ACCEPT) {
+                    const selected = listBox.get_selected_row();
+                    const desktopId = selected?._hiddenDesktopId;
+                    if (desktopId) {
+                        const latest = settings.get_strv("app-grid-hidden-apps");
+                        if (!latest.includes(desktopId)) {
+                            settings.set_strv(
+                                "app-grid-hidden-apps",
+                                [...latest, desktopId],
+                            );
+                        }
+                    }
+                }
+                dialog.close();
+            });
+
+            dialog.present();
+        };
+
+        addButton.connect("clicked", openChooser);
+        refreshRows();
+
+        const changedId = settings.connect(
+            "changed::app-grid-hidden-apps",
+            refreshRows,
+        );
+        hiddenAppsExpander.connect("destroy", () => {
+            settings.disconnect(changedId);
+        });
+    }
+
     _addScrollDirectionGroup(page, settings, settingsKey, targetGroup = null) {
         const group = targetGroup ?? new Adw.PreferencesGroup({
             title: _("Орієнтація"),
