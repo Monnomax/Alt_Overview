@@ -83,7 +83,9 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
         const levels = ["off", "errors", "normal", "verbose"];
         const levelRow = new Adw.ActionRow({
             title: _("Рівень подробиць"),
-            subtitle: _("Докладний режим додає події переходів і стану компонентів."),
+            subtitle: _(
+                "Докладний режим додає події переходів і стану компонентів.",
+            ),
         });
         const levelDropdown = new Gtk.DropDown({
             model: new Gtk.StringList({
@@ -98,7 +100,9 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
         });
 
         const refreshLevel = () => {
-            const index = levels.indexOf(settings.get_string("diagnostics-level"));
+            const index = levels.indexOf(
+                settings.get_string("diagnostics-level"),
+            );
             levelDropdown.set_selected(index >= 0 ? index : 1);
         };
         refreshLevel();
@@ -111,7 +115,9 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
             "changed::diagnostics-level",
             refreshLevel,
         );
-        levelDropdown.connect("destroy", () => settings.disconnect(levelChangedId));
+        levelDropdown.connect("destroy", () =>
+            settings.disconnect(levelChangedId),
+        );
         levelRow.add_suffix(levelDropdown);
         loggingGroup.add(levelRow);
 
@@ -127,7 +133,9 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
             title: _("Останній знімок стану"),
             subtitle: this._formatDiagnosticValue(
                 settings.get_string("diagnostics-last-runtime-state"),
-                _("Знімка ще немає — відкрийте «Огляд» після ввімкнення розширення."),
+                _(
+                    "Знімка ще немає — відкрийте «Огляд» після ввімкнення розширення.",
+                ),
             ),
             subtitle_lines: 5,
         });
@@ -156,9 +164,9 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
             const display = Gdk.Display.get_default();
             if (!display) return;
 
-            display.get_clipboard().set_text(
-                this._buildDiagnosticsReport(settings),
-            );
+            display
+                .get_clipboard()
+                .set_text(this._buildDiagnosticsReport(settings));
             copyButton.label = _("Скопійовано");
         });
         copyRow.add_suffix(copyButton);
@@ -167,7 +175,9 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
         const refreshStoredValues = () => {
             stateRow.subtitle = this._formatDiagnosticValue(
                 settings.get_string("diagnostics-last-runtime-state"),
-                _("Знімка ще немає — відкрийте «Огляд» після ввімкнення розширення."),
+                _(
+                    "Знімка ще немає — відкрийте «Огляд» після ввімкнення розширення.",
+                ),
             );
             errorRow.subtitle = this._formatDiagnosticError(
                 settings.get_string("diagnostics-last-error"),
@@ -251,7 +261,10 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
             "diagnostics-level",
         ];
         const configuration = Object.fromEntries(
-            settingKeys.map((key) => [key, settings.get_value(key).deep_unpack()]),
+            settingKeys.map((key) => [
+                key,
+                settings.get_value(key).deep_unpack(),
+            ]),
         );
         const osName = GLib.get_os_info("PRETTY_NAME") ?? _("недоступно");
 
@@ -326,11 +339,15 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
         const blurRow = new Adw.ActionRow({
             title: _("Розмиття"),
         });
-        const blurControl = this._buildSettingsButtonRegulator(settings, "blur", {
-            lower: 0,
-            upper: 100,
-            step: 5,
-        });
+        const blurControl = this._buildSettingsButtonRegulator(
+            settings,
+            "blur",
+            {
+                lower: 0,
+                upper: 100,
+                step: 5,
+            },
+        );
         blurRow.add_suffix(blurControl.button);
         enableRow.add_row(blurRow);
 
@@ -350,11 +367,15 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
         const grainRow = new Adw.ActionRow({
             title: _("Зернистість"),
         });
-        const grainControl = this._buildSettingsButtonRegulator(settings, "grain", {
-            lower: 0,
-            upper: 100,
-            step: 5,
-        });
+        const grainControl = this._buildSettingsButtonRegulator(
+            settings,
+            "grain",
+            {
+                lower: 0,
+                upper: 100,
+                step: 5,
+            },
+        );
         grainRow.add_suffix(grainControl.button);
         enableRow.add_row(grainRow);
         group.add(enableRow);
@@ -394,11 +415,10 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
             }),
             valign: Gtk.Align.CENTER,
         });
-        const currentSearchEntryMode = settings.get_string(
-            "search-entry-mode",
+        const currentSearchEntryMode = settings.get_string("search-entry-mode");
+        const currentSearchEntryModeIndex = SEARCH_ENTRY_MODES.indexOf(
+            currentSearchEntryMode,
         );
-        const currentSearchEntryModeIndex =
-            SEARCH_ENTRY_MODES.indexOf(currentSearchEntryMode);
         searchDropdown.set_selected(
             currentSearchEntryModeIndex >= 0 ? currentSearchEntryModeIndex : 0,
         );
@@ -637,9 +657,24 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
             [_("Ширина"), "app-grid-running-indicator-width", 4, 100],
             [_("Висота"), "app-grid-running-indicator-height", 4, 100],
             [_("Кількість кутів"), "app-grid-running-indicator-corners", 3, 12],
-            [_("Заокруглення вершин"), "app-grid-running-indicator-radius", 0, 50],
-            [_("Позиція по горизонталі"), "app-grid-running-indicator-position-x", -150, 150],
-            [_("Позиція по вертикалі"), "app-grid-running-indicator-position-y", -150, 150],
+            [
+                _("Заокруглення вершин"),
+                "app-grid-running-indicator-radius",
+                0,
+                50,
+            ],
+            [
+                _("Позиція по горизонталі"),
+                "app-grid-running-indicator-position-x",
+                -150,
+                150,
+            ],
+            [
+                _("Позиція по вертикалі"),
+                "app-grid-running-indicator-position-y",
+                -150,
+                150,
+            ],
         ]) {
             const row = new Adw.ActionRow({ title });
             const control = this._buildSettingsButtonRegulator(
@@ -706,7 +741,9 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
         const animationChangedId = settings.connect(
             "changed::app-grid-animation-direction",
             () => {
-                const value = settings.get_string("app-grid-animation-direction");
+                const value = settings.get_string(
+                    "app-grid-animation-direction",
+                );
                 const index = APP_GRID_ANIMATION_DIRECTIONS.indexOf(value);
                 if (index >= 0 && index !== animationDropdown.selected)
                     animationDropdown.set_selected(index);
@@ -729,11 +766,7 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
         });
         const iconSizeDropdown = new Gtk.DropDown({
             model: new Gtk.StringList({
-                strings: [
-                    _("Малий"),
-                    _("Середній"),
-                    _("Великий"),
-                ],
+                strings: [_("Малий"), _("Середній"), _("Великий")],
             }),
             valign: Gtk.Align.CENTER,
         });
@@ -958,6 +991,22 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
         desktopFileRow.activatable_widget = desktopFileSwitch;
         contextMenuGroup.add(desktopFileRow);
 
+        const discreteGpuRow = new Adw.ActionRow({
+            title: _("Запустити через дискретну графічну плату"),
+        });
+        const discreteGpuSwitch = new Gtk.Switch({
+            valign: Gtk.Align.CENTER,
+        });
+        settings.bind(
+            "app-grid-show-discrete-gpu",
+            discreteGpuSwitch,
+            "active",
+            Gio.SettingsBindFlags.DEFAULT,
+        );
+        discreteGpuRow.add_suffix(discreteGpuSwitch);
+        discreteGpuRow.activatable_widget = discreteGpuSwitch;
+        contextMenuGroup.add(discreteGpuRow);
+
         this._buildHiddenAppsExpander(contextMenuGroup, window, settings);
     }
 
@@ -1000,10 +1049,7 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
 
             try {
                 const keyFile = new GLib.KeyFile();
-                keyFile.load_from_file(
-                    userDesktopPath,
-                    GLib.KeyFileFlags.NONE,
-                );
+                keyFile.load_from_file(userDesktopPath, GLib.KeyFileFlags.NONE);
                 const name = keyFile.get_locale_string(
                     "Desktop Entry",
                     "Name",
@@ -1016,15 +1062,17 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
 
             try {
                 const appInfo = Gio.DesktopAppInfo.new(desktopId);
-                return appInfo?.get_display_name?.() ?? desktopId.replace(/\.desktop$/, "");
+                return (
+                    appInfo?.get_display_name?.() ??
+                    desktopId.replace(/\.desktop$/, "")
+                );
             } catch (_error) {
                 return desktopId.replace(/\.desktop$/, "");
             }
         };
 
         const refreshRows = () => {
-            for (const row of appRows)
-                hiddenAppsExpander.remove_row(row);
+            for (const row of appRows) hiddenAppsExpander.remove(row);
             appRows.length = 0;
 
             for (const desktopId of settings.get_strv("app-grid-hidden-apps")) {
@@ -1138,17 +1186,21 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
                 });
 
                 if (app.icon) {
-                    rowBox.append(new Gtk.Image({
-                        gicon: app.icon,
-                        pixel_size: 32,
-                    }));
+                    rowBox.append(
+                        new Gtk.Image({
+                            gicon: app.icon,
+                            pixel_size: 32,
+                        }),
+                    );
                 }
 
-                rowBox.append(new Gtk.Label({
-                    label: app.name,
-                    xalign: 0,
-                    hexpand: true,
-                }));
+                rowBox.append(
+                    new Gtk.Label({
+                        label: app.name,
+                        xalign: 0,
+                        hexpand: true,
+                    }),
+                );
                 row.set_child(rowBox);
                 listBox.append(row);
             }
@@ -1158,20 +1210,23 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
                     selectable: false,
                     activatable: false,
                 });
-                emptyRow.set_child(new Gtk.Label({
-                    label: _("Немає доступних програм для вибору."),
-                    margin_top: 18,
-                    margin_bottom: 18,
-                    margin_start: 12,
-                    margin_end: 12,
-                }));
+                emptyRow.set_child(
+                    new Gtk.Label({
+                        label: _("Немає доступних програм для вибору."),
+                        margin_top: 18,
+                        margin_bottom: 18,
+                        margin_start: 12,
+                        margin_end: 12,
+                    }),
+                );
                 listBox.append(emptyRow);
             }
 
             let searchText = "";
-            listBox.set_filter_func((row) =>
-                !searchText ||
-                (row._hiddenSearchText ?? "").includes(searchText),
+            listBox.set_filter_func(
+                (row) =>
+                    !searchText ||
+                    (row._hiddenSearchText ?? "").includes(searchText),
             );
             searchEntry.connect("search-changed", () => {
                 searchText = searchEntry.text.trim().toLocaleLowerCase();
@@ -1201,12 +1256,14 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
                     const selected = listBox.get_selected_row();
                     const desktopId = selected?._hiddenDesktopId;
                     if (desktopId) {
-                        const latest = settings.get_strv("app-grid-hidden-apps");
+                        const latest = settings.get_strv(
+                            "app-grid-hidden-apps",
+                        );
                         if (!latest.includes(desktopId)) {
-                            settings.set_strv(
-                                "app-grid-hidden-apps",
-                                [...latest, desktopId],
-                            );
+                            settings.set_strv("app-grid-hidden-apps", [
+                                ...latest,
+                                desktopId,
+                            ]);
                         }
                     }
                 }
@@ -1229,9 +1286,11 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
     }
 
     _addScrollDirectionGroup(page, settings, settingsKey, targetGroup = null) {
-        const group = targetGroup ?? new Adw.PreferencesGroup({
-            title: _("Орієнтація"),
-        });
+        const group =
+            targetGroup ??
+            new Adw.PreferencesGroup({
+                title: _("Орієнтація"),
+            });
         if (!targetGroup) page.add(group);
 
         const row = new Adw.ActionRow({
@@ -1490,22 +1549,35 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
     // Один ActionRow-кнопка-регулятор масштабу іконки (0.50–1.50).
     _buildIconScaleRow(settings, { title, settingsKey }) {
         const row = new Adw.ActionRow({ title });
-        const regulator = this._buildSettingsButtonRegulator(settings, settingsKey, {
-            lower: 0.5,
-            upper: 1.5,
-            step: 0.01,
-            digits: 2,
-            double: true,
-        });
+        const regulator = this._buildSettingsButtonRegulator(
+            settings,
+            settingsKey,
+            {
+                lower: 0.5,
+                upper: 1.5,
+                step: 0.01,
+                digits: 2,
+                double: true,
+            },
+        );
         row.add_suffix(regulator.button);
         return row;
     }
 
     // Створює кнопку-регулятор із таким самим виглядом та керуванням
     // прокручуванням, як у Panel Modifier.
-    _buildButtonRegulator({ getValue, setValue, lower, upper, step = 1, digits = 0 }) {
+    _buildButtonRegulator({
+        getValue,
+        setValue,
+        lower,
+        upper,
+        step = 1,
+        digits = 0,
+    }) {
         const format = (value) =>
-            digits > 0 ? Number(value).toFixed(digits) : String(Math.round(value));
+            digits > 0
+                ? Number(value).toFixed(digits)
+                : String(Math.round(value));
 
         const button = new Gtk.Button({
             label: format(getValue()),
@@ -1564,7 +1636,9 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
         const changedId = settings.connect(`changed::${settingsKey}`, () => {
             regulator.refresh();
         });
-        regulator.button.connect("destroy", () => settings.disconnect(changedId));
+        regulator.button.connect("destroy", () =>
+            settings.disconnect(changedId),
+        );
 
         return regulator;
     }

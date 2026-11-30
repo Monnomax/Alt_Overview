@@ -95,6 +95,11 @@ export class IconInteractionController {
             "changed::app-grid-show-hide-app",
             () => this._updateContextMenuItems(),
         );
+
+        this._discreteGpuMenuChangedId = settings.connect(
+            "changed::app-grid-show-discrete-gpu",
+            () => this._updateContextMenuItems(),
+        );
     }
 
     _isActorUsable(actor) {
@@ -211,6 +216,11 @@ export class IconInteractionController {
             this._hideAppMenuChangedId = 0;
         }
 
+        if (this._discreteGpuMenuChangedId) {
+            this._settings.disconnect(this._discreteGpuMenuChangedId);
+            this._discreteGpuMenuChangedId = 0;
+        }
+
         if (this._viewLoadedId) {
             this._appDisplay.disconnect(this._viewLoadedId);
             this._viewLoadedId = 0;
@@ -278,6 +288,7 @@ export class IconInteractionController {
             if (item._chHideAppMenuItem)
                 item._chHideAppMenuItem.visible = false;
             item._chHiddenAppsController = null;
+            this._restoreDiscreteGpuMenuHook(item);
 
             if (item._chOriginalPopupMenu) {
                 if (item._chPopupMenuHadOwnProperty)
@@ -608,6 +619,7 @@ export class IconInteractionController {
             const result = originalPopupMenu.apply(this, args);
             controller._ensureOpenDesktopFileMenu(this);
             controller._ensureHideAppMenu(this);
+            controller._ensureDiscreteGpuMenuVisibility(this);
             controller._ensureContextMenuHoverHandler(this);
             return result;
         };
@@ -751,6 +763,90 @@ export class IconInteractionController {
         item._chHideAppMenuItem = menuItem;
     }
 
+    _ensureDiscreteGpuMenuVisibility(item) {
+        const menu = item?._menu;
+
+        if (!menu || !this._isActorUsable(menu))
+            return;
+
+        if (!menu._onGpuMenuItem ||
+            typeof menu._updateGpuItem !== "function")
+            return;
+
+        if (
+            item._chDiscreteGpuMenu !== menu ||
+            menu._updateGpuItem !== item._chDiscreteGpuMenuWrappedUpdate
+        ) {
+            this._restoreDiscreteGpuMenuHook(item);
+
+            const originalUpdate = menu._updateGpuItem;
+            const hadOwnProperty = Object.prototype.hasOwnProperty.call(
+                menu,
+                "_updateGpuItem",
+            );
+            const controller = this;
+
+            const wrappedUpdate = function (...args) {
+                const result = originalUpdate.apply(this, args);
+
+                controller._applyDiscreteGpuMenuVisibility(this);
+
+                return result;
+            };
+
+            menu._updateGpuItem = wrappedUpdate;
+
+            item._chDiscreteGpuMenu = menu;
+            item._chDiscreteGpuMenuOriginalUpdate = originalUpdate;
+            item._chDiscreteGpuMenuWrappedUpdate = wrappedUpdate;
+            item._chDiscreteGpuMenuHadOwnUpdate = hadOwnProperty;
+        }
+
+        // Штатний метод GNOME визначає доступність GPU-пункту.
+        // Наш перемикач лише додатково обмежує його видимість.
+        menu._updateGpuItem();
+    }
+
+    _applyDiscreteGpuMenuVisibility(menu) {
+        const gpuMenuItem = menu?._onGpuMenuItem;
+
+        if (!gpuMenuItem)
+            return;
+
+        const nativeVisibility = Boolean(gpuMenuItem.visible);
+        const enabled = this._settings.get_boolean(
+            "app-grid-show-discrete-gpu",
+        );
+
+        gpuMenuItem.visible = nativeVisibility && enabled;
+    }
+
+    _restoreDiscreteGpuMenuHook(item) {
+        const menu = item?._chDiscreteGpuMenu;
+        const originalUpdate = item?._chDiscreteGpuMenuOriginalUpdate;
+        const wrappedUpdate = item?._chDiscreteGpuMenuWrappedUpdate;
+
+        if (
+            menu &&
+            this._isActorUsable(menu) &&
+            menu._updateGpuItem === wrappedUpdate
+        ) {
+            if (item._chDiscreteGpuMenuHadOwnUpdate)
+                menu._updateGpuItem = originalUpdate;
+            else
+                delete menu._updateGpuItem;
+
+            try {
+                originalUpdate?.call(menu);
+            } catch (_error) {}
+        }
+
+        delete item._chDiscreteGpuMenu;
+        delete item._chDiscreteGpuMenuOriginalUpdate;
+        delete item._chDiscreteGpuMenuWrappedUpdate;
+        delete item._chDiscreteGpuMenuHadOwnUpdate;
+    }
+
     _updateContextMenuItems() {
         const grid = this._appDisplay?._grid;
         if (!grid) return;
@@ -760,6 +856,7 @@ export class IconInteractionController {
             if (item?._menu && !item.has_style_class_name?.("app-folder")) {
                 this._ensureOpenDesktopFileMenu(item);
                 this._ensureHideAppMenu(item);
+                this._ensureDiscreteGpuMenuVisibility(item);
             }
         }
     }

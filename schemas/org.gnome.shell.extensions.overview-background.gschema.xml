@@ -362,6 +362,12 @@
             <description>Додавати до контекстного меню іконок App Grid пункт «Приховати іконку».</description>
         </key>
 
+        <key name="app-grid-show-discrete-gpu" type="b">
+            <default>true</default>
+            <summary>Показувати пункт запуску через дискретну графічну плату</summary>
+            <description>Керує видимістю штатного пункту запуску через іншу графічну плату в контекстному меню App Grid.</description>
+        </key>
+
         <key name="app-grid-icon-hover-curve" type="s">
             <choices>
                 <choice value="Back" />
