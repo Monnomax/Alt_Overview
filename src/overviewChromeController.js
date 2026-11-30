@@ -9,6 +9,7 @@ export class OverviewChromeController {
         this._overviewHiddenId = 0;
 
         this._panelHidden = false;
+        this._panelWasVisibleBeforeHide = null;
         this._dashHidden = false;
 
         this._dash = null;
@@ -80,13 +81,21 @@ export class OverviewChromeController {
             if (!this._panelHidden) return;
 
             panelBox.set_height(-1);
-            panel.show();
+
+            if (this._panelWasVisibleBeforeHide) {
+                panel.show();
+            } else {
+                panel.hide();
+            }
 
             this._panelHidden = false;
+            this._panelWasVisibleBeforeHide = null;
             return;
         }
 
         if (!this._panelHidden) {
+            this._panelWasVisibleBeforeHide = panel.visible;
+
             panel.hide();
             panelBox.set_height(0);
             panelBox.queue_relayout();
@@ -157,11 +166,17 @@ export class OverviewChromeController {
             const panel = Main.panel;
             const panelBox = Main.layoutManager?.panelBox;
 
+
             if (panelBox) panelBox.set_height(-1);
 
-            panel?.show();
+            if (this._panelWasVisibleBeforeHide) {
+                panel?.show();
+            } else {
+                panel?.hide();
+            }
 
             this._panelHidden = false;
+            this._panelWasVisibleBeforeHide = null;
         }
 
         if (this._dashHidden) this._restoreDash();
