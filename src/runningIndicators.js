@@ -74,7 +74,6 @@ function drawRunningIndicator(area) {
         );
         const requestedRadius = Math.max(0, Number(area._chDotRadius) || 0);
 
-        // Odd polygons have a top vertex; even polygons have a horizontal top edge.
         const startAngle =
             cornerCount % 2 === 0
                 ? -Math.PI / 2 - Math.PI / cornerCount

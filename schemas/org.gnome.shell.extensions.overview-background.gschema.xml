@@ -345,7 +345,8 @@
 
             <summary>Приховані програми сітки</summary>
 
-            <description>Ідентифікатори .desktop-файлів програм, прихованих із сітки програм Alt Overview.</description>
+            <description>Ідентифікатори .desktop-файлів програм, прихованих із сітки програм Alt
+                Overview.</description>
 
         </key>
 
@@ -365,7 +366,8 @@
         <key name="app-grid-show-discrete-gpu" type="b">
             <default>true</default>
             <summary>Показувати пункт запуску через дискретну графічну плату</summary>
-            <description>Керує видимістю штатного пункту запуску через іншу графічну плату в контекстному меню App Grid.</description>
+            <description>Керує видимістю штатного пункту запуску через іншу графічну плату в
+                контекстному меню App Grid.</description>
         </key>
 
         <key name="app-grid-icon-hover-curve" type="s">

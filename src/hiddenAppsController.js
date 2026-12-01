@@ -1,4 +1,3 @@
-// ALT_OVERVIEW_HIDDEN_APPS_CONTROLLER_V4
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 import Shell from "gi://Shell";
@@ -77,10 +76,8 @@ function setNoDisplay(contents) {
             /^\s*NoDisplay\s*=/i.test(line),
     );
 
-    if (noDisplayIndex >= 0)
-        lines[noDisplayIndex] = "NoDisplay=true";
-    else
-        lines.splice(sectionEnd, 0, "NoDisplay=true");
+    if (noDisplayIndex >= 0) lines[noDisplayIndex] = "NoDisplay=true";
+    else lines.splice(sectionEnd, 0, "NoDisplay=true");
 
     return lines.join(newline);
 }
@@ -136,8 +133,6 @@ export class HiddenAppsController {
             () => this._syncFromSettings(),
         );
 
-        // Shell.AppSystem emits installed-changed after the desktop-file cache
-        // has rescanned the user applications directory.
         this._installedChangedId = this._appSystem.connect(
             "installed-changed",
             () => {
@@ -188,10 +183,7 @@ export class HiddenAppsController {
 
     _pathsFor(appId) {
         return {
-            target: GLib.build_filenamev([
-                this._applicationsDirectory,
-                appId,
-            ]),
+            target: GLib.build_filenamev([this._applicationsDirectory, appId]),
             metadata: GLib.build_filenamev([
                 this._stateDirectory,
                 `${appId}.json`,
@@ -211,17 +203,13 @@ export class HiddenAppsController {
             const appInfo = Gio.DesktopAppInfo.new(appId);
             const filename = appInfo?.get_filename?.();
             if (filename && fileExists(filename)) return filename;
-        } catch (_error) {
-            // A newly hidden desktop file may no longer be listed by AppInfo.
-        }
+        } catch (_error) {}
 
         try {
             const app = this._appSystem.lookup_app(appId);
             const filename = app?.get_app_info?.()?.get_filename?.();
             if (filename && fileExists(filename)) return filename;
-        } catch (_error) {
-            // The source path passed by the context-menu action is preferred.
-        }
+        } catch (_error) {}
 
         return null;
     }
@@ -232,7 +220,9 @@ export class HiddenAppsController {
         try {
             return JSON.parse(readText(path));
         } catch (error) {
-            throw new Error(`Пошкоджені метадані резервної копії ${path}: ${error}`);
+            throw new Error(
+                `Пошкоджені метадані резервної копії ${path}: ${error}`,
+            );
         }
     }
 
@@ -246,7 +236,6 @@ export class HiddenAppsController {
 
         if (!metadata) {
             if (fileExists(paths.target)) {
-                // A user-level desktop file already exists: save it verbatim.
                 ensureDirectory(this._stateDirectory);
                 copyFile(paths.target, paths.backup);
                 metadata = { version: 1, kind: "backup" };
@@ -254,14 +243,18 @@ export class HiddenAppsController {
             } else {
                 const sourcePath = this._resolveSourcePath(appId);
                 if (!sourcePath)
-                    throw new Error(`Не знайдено вихідний .desktop-файл: ${appId}`);
+                    throw new Error(
+                        `Не знайдено вихідний .desktop-файл: ${appId}`,
+                    );
 
                 metadata = { version: 1, kind: "generated" };
                 this._writeMetadata(paths.metadata, metadata);
                 copyFile(sourcePath, paths.target);
             }
-        } else if (metadata.version !== 1 ||
-            !["backup", "generated"].includes(metadata.kind)) {
+        } else if (
+            metadata.version !== 1 ||
+            !["backup", "generated"].includes(metadata.kind)
+        ) {
             throw new Error(`Невідомий формат резервної копії для ${appId}`);
         }
 
@@ -271,7 +264,9 @@ export class HiddenAppsController {
             } else {
                 const sourcePath = this._resolveSourcePath(appId);
                 if (!sourcePath)
-                    throw new Error(`Не вдалося відновити копію .desktop: ${appId}`);
+                    throw new Error(
+                        `Не вдалося відновити копію .desktop: ${appId}`,
+                    );
                 copyFile(sourcePath, paths.target);
             }
         }
@@ -289,15 +284,15 @@ export class HiddenAppsController {
 
         if (metadata.kind === "backup") {
             if (fileExists(paths.backup)) {
-                // Restore the user's original file without changing its bytes.
                 copyFile(paths.backup, paths.target);
                 deleteFile(paths.backup);
             } else if (fileExists(paths.target)) {
-                // Recovery fallback if the private backup was deleted manually.
-                writeText(paths.target, removeNoDisplay(readText(paths.target)));
+                writeText(
+                    paths.target,
+                    removeNoDisplay(readText(paths.target)),
+                );
             }
         } else if (metadata.kind === "generated") {
-            // No user file existed before hiding; remove the temporary override.
             deleteFile(paths.target);
         }
 
@@ -306,9 +301,9 @@ export class HiddenAppsController {
 
     _syncFromSettings() {
         const desiredApps = new Set(
-            this._settings.get_strv(HIDDEN_APPS_KEY).filter((appId) =>
-                this._isValidAppId(appId),
-            ),
+            this._settings
+                .get_strv(HIDDEN_APPS_KEY)
+                .filter((appId) => this._isValidAppId(appId)),
         );
 
         const trackedApps = new Set();
@@ -318,7 +313,6 @@ export class HiddenAppsController {
             try {
                 this._restore(appId);
             } catch (error) {
-                // Keep it tracked so a later settings change can retry restore.
                 trackedApps.add(appId);
                 logError(error, `[Alt Overview] Не вдалося відновити ${appId}`);
             }
@@ -329,8 +323,6 @@ export class HiddenAppsController {
                 this._ensureHidden(appId);
                 trackedApps.add(appId);
             } catch (error) {
-                // Do not mark a failed hide as complete; the next desktop-cache
-                // update or settings change will retry the operation.
                 logError(error, `[Alt Overview] Не вдалося приховати ${appId}`);
             }
         }

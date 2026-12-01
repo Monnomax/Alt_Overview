@@ -36,7 +36,6 @@ function _altIconEntranceSnapshot(actor) {
     };
 }
 
-// Matches GNOME Shell Overview.ANIMATION_TIME.
 const APP_GRID_EXIT_ANIMATION_DURATION = 250;
 
 export class IconGridEntranceController {

@@ -44,9 +44,7 @@ export const SaturationEffect = GObject.registerClass(
         _init(params) {
             super._init(params);
             this._saturation = 1.0;
-            this.set_uniform_float("saturation", 1, [
-                this._saturation,
-            ]);
+            this.set_uniform_float("saturation", 1, [this._saturation]);
         }
 
         vfunc_get_static_snippet() {

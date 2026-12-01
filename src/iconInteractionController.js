@@ -739,8 +739,6 @@ export class IconInteractionController {
         const enabled = this._settings.get_boolean("app-grid-show-hide-app");
 
         if (item._chHideAppMenu === menu && item._chHideAppMenuItem) {
-            // The menu item may survive an Overview hide/show cycle. Refresh
-            // its controller reference instead of retaining an old instance.
             item._chHiddenAppsController = this._hiddenAppsController;
             item._chHideAppMenuItem.visible = enabled;
             return;
@@ -760,7 +758,6 @@ export class IconInteractionController {
         });
         item._chHiddenAppsController = this._hiddenAppsController;
 
-        // Insert before the last existing item to keep it penultimate.
         const items = menu._getMenuItems?.() ?? [];
         menu.addMenuItem(menuItem, Math.max(0, items.length - 1));
         item._chHideAppMenu = menu;
@@ -804,8 +801,6 @@ export class IconInteractionController {
             item._chDiscreteGpuMenuHadOwnUpdate = hadOwnProperty;
         }
 
-        // Штатний метод GNOME визначає доступність GPU-пункту.
-        // Наш перемикач лише додатково обмежує його видимість.
         menu._updateGpuItem();
     }
 

@@ -34,8 +34,7 @@ export default class CloseOverviewController {
     }
 
     _installWindowPreviewMiddleClick() {
-        if (this._windowPreviewInitPatch)
-            return;
+        if (this._windowPreviewInitPatch) return;
 
         const prototype = WindowPreview.prototype;
         const originalInit = prototype._init;
@@ -53,12 +52,10 @@ export default class CloseOverviewController {
             patchedInit,
         };
 
-        // Also configure previews that already exist when the extension is enabled.
         const stack = [global.stage];
         while (stack.length > 0) {
             const actor = stack.pop();
-            if (!actor)
-                continue;
+            if (!actor) continue;
 
             if (actor instanceof WindowPreview)
                 this._configureWindowPreviewMiddleClick(actor);
@@ -66,22 +63,17 @@ export default class CloseOverviewController {
             const childCount = actor.get_n_children?.() ?? 0;
             for (let index = 0; index < childCount; index++) {
                 const child = actor.get_child_at_index(index);
-                if (child)
-                    stack.push(child);
+                if (child) stack.push(child);
             }
         }
     }
 
     _configureWindowPreviewMiddleClick(preview) {
-        if (preview._altOverviewMiddleClickGesture)
-            return;
+        if (preview._altOverviewMiddleClickGesture) return;
 
-        // GNOME's built-in ClickGesture calls _activate() for any mouse button
-        // unless its required button is restricted. Keep its normal left-click
-        // activation, but prevent it from treating the middle button as Activate.
-        const clickGesture = preview.get_actions().find(
-            action => action instanceof Clutter.ClickGesture,
-        );
+        const clickGesture = preview
+            .get_actions()
+            .find((action) => action instanceof Clutter.ClickGesture);
 
         if (!clickGesture) {
             logError(
@@ -94,8 +86,6 @@ export default class CloseOverviewController {
         const originalRequiredButton = clickGesture.get_required_button();
         clickGesture.set_required_button(1);
 
-        // Handle middle-click on the actual WindowPreview actor. This bypasses
-        // stage hit-testing and cannot be mistaken for an Overview background click.
         const middleClickGesture = new Clutter.ClickGesture();
         middleClickGesture.set_required_button(2);
         middleClickGesture.connect(
@@ -103,14 +93,11 @@ export default class CloseOverviewController {
             () => this._settings?.get_boolean("close-on-middle-click") ?? false,
         );
         middleClickGesture.connect("recognize", () => {
-            if (!this._settings?.get_boolean("close-on-middle-click"))
-                return;
+            if (!this._settings?.get_boolean("close-on-middle-click")) return;
 
-            if (preview._closeRequested)
-                return;
+            if (preview._closeRequested) return;
 
             if (typeof preview._deleteAll === "function") {
-                // Use GNOME's own close path, including attached dialog windows.
                 preview._deleteAll();
             } else if (preview.metaWindow) {
                 preview.metaWindow.delete(global.get_current_time());
@@ -124,7 +111,7 @@ export default class CloseOverviewController {
     }
 
     _restoreWindowPreviewMiddleClick() {
-        const restorePreview = preview => {
+        const restorePreview = (preview) => {
             const middleGesture = preview._altOverviewMiddleClickGesture;
             if (middleGesture) {
                 preview.remove_action(middleGesture);
@@ -144,35 +131,29 @@ export default class CloseOverviewController {
         const stack = [global.stage];
         while (stack.length > 0) {
             const actor = stack.pop();
-            if (!actor)
-                continue;
+            if (!actor) continue;
 
-            if (actor instanceof WindowPreview)
-                restorePreview(actor);
+            if (actor instanceof WindowPreview) restorePreview(actor);
 
             const childCount = actor.get_n_children?.() ?? 0;
             for (let index = 0; index < childCount; index++) {
                 const child = actor.get_child_at_index(index);
-                if (child)
-                    stack.push(child);
+                if (child) stack.push(child);
             }
         }
 
         const patch = this._windowPreviewInitPatch;
         if (patch) {
-            // Do not overwrite a wrapper another extension may have installed later.
             if (patch.prototype._init === patch.patchedInit)
                 patch.prototype._init = patch.originalInit;
             this._windowPreviewInitPatch = null;
         }
     }
 
-
     _getWindowPreview(target) {
         let current = target;
         while (current) {
-            if (current instanceof WindowPreview)
-                return current;
+            if (current instanceof WindowPreview) return current;
             current = current.get_parent?.() ?? null;
         }
         return null;
@@ -181,8 +162,7 @@ export default class CloseOverviewController {
     _isInsideWindowPicker(target) {
         let current = target;
         while (current) {
-            if (current instanceof WindowPreview)
-                return true;
+            if (current instanceof WindowPreview) return true;
             if (
                 typeof current.get_style_class_name === "function" &&
                 current.get_style_class_name() === "window-picker"
@@ -195,8 +175,6 @@ export default class CloseOverviewController {
 
     _handleButtonPress(event) {
         if (!Main.overview.visible) return Clutter.EVENT_PROPAGATE;
-
-        // Ignore pointer events originating from the on-screen keyboard.
         const keyboardBox = Main.layoutManager?.keyboardBox;
         const eventActor = global.stage.get_event_actor(event);
 
@@ -205,13 +183,6 @@ export default class CloseOverviewController {
 
         const button = event.get_button();
 
-        /*
-         * AppIcon займає всю плитку 150x150, але клікабельною
-         * графічною областю є лише внутрішній St.Icon.
-         *
-         * Обробляємо решту плитки як тло Overview ще на capture-фазі,
-         * до того, як подія потрапить до St.Button.
-         */
         if (button === 2) {
             if (!this._settings.get_boolean("close-on-middle-click"))
                 return Clutter.EVENT_PROPAGATE;
@@ -228,25 +199,26 @@ export default class CloseOverviewController {
                 stageX,
                 stageY,
             );
-            const targets = [eventActor, reactiveTarget, allTarget].filter(Boolean);
+            const targets = [eventActor, reactiveTarget, allTarget].filter(
+                Boolean,
+            );
 
-            // Never handle a WindowPreview at the stage level. Its own gesture
-            // will close the window, while the normal activation gesture is left-click only.
-            if (targets.some(actor => this._getWindowPreview(actor)))
+            if (targets.some((actor) => this._getWindowPreview(actor)))
                 return Clutter.EVENT_PROPAGATE;
 
-            // Avoid treating an unresolved actor inside WindowPicker as empty Overview background.
-            if (targets.some(actor => this._isInsideWindowPicker(actor)))
+            if (targets.some((actor) => this._isInsideWindowPicker(actor)))
                 return Clutter.EVENT_PROPAGATE;
 
-            // Preserve middle-click-to-close on genuine Overview/AppGrid background areas.
             if (this._isAppIconTileBackground(stageX, stageY)) {
                 Main.overview.hide();
                 return Clutter.EVENT_STOP;
             }
 
             const backgroundTarget = reactiveTarget ?? allTarget ?? eventActor;
-            if (backgroundTarget && this._isBackgroundTarget(backgroundTarget)) {
+            if (
+                backgroundTarget &&
+                this._isBackgroundTarget(backgroundTarget)
+            ) {
                 Main.overview.hide();
                 return Clutter.EVENT_STOP;
             }
@@ -259,17 +231,16 @@ export default class CloseOverviewController {
 
             if (this._isAppIconTileBackground(x, y)) {
                 const setting =
-                    button === 1 ? "close-on-left-click" : "close-on-right-click";
+                    button === 1
+                        ? "close-on-left-click"
+                        : "close-on-right-click";
 
-                if (this._settings.get_boolean(setting))
-                    Main.overview.hide();
+                if (this._settings.get_boolean(setting)) Main.overview.hide();
 
-                // Never propagate clicks from an empty AppIcon tile.
                 return Clutter.EVENT_STOP;
             }
         }
 
-        // Only left and right clicks can close Overview.
         if (button !== 1 && button !== 3) return Clutter.EVENT_PROPAGATE;
 
         const setting =
@@ -294,8 +265,7 @@ export default class CloseOverviewController {
     }
 
     _isAppIconTileBackground(stageX, stageY) {
-        const appDisplay =
-            Main.overview?._overview?._controls?._appDisplay;
+        const appDisplay = Main.overview?._overview?._controls?._appDisplay;
         const grid = appDisplay?._grid;
 
         if (!appDisplay?.visible || !grid) return false;
@@ -303,18 +273,15 @@ export default class CloseOverviewController {
         for (let index = 0; index < grid.get_n_children(); index++) {
             const item = grid.get_child_at_index(index);
 
-            if (!item?.app || !item.visible || !item.icon?.icon)
-                continue;
+            if (!item?.app || !item.visible || !item.icon?.icon) continue;
 
             const icon = item.icon.icon;
 
             try {
-                /*
-                 * Спочатку перевіряємо координати відносно плитки.
-                 * Це працює незалежно від item.reactive.
-                 */
-                const [tileValid, tileX, tileY] =
-                    item.transform_stage_point(stageX, stageY);
+                const [tileValid, tileX, tileY] = item.transform_stage_point(
+                    stageX,
+                    stageY,
+                );
 
                 if (
                     !tileValid ||
@@ -325,10 +292,6 @@ export default class CloseOverviewController {
                 )
                     continue;
 
-                /*
-                 * Якщо координати потрапляють у St.Icon,
-                 * це клік по графічній іконці, а не по тлу.
-                 */
                 if (icon.visible) {
                     const [iconValid, iconX, iconY] =
                         icon.transform_stage_point(stageX, stageY);
@@ -344,19 +307,15 @@ export default class CloseOverviewController {
                 }
 
                 return true;
-            } catch (_error) {
-                // Актор міг бути перебудований під час оновлення AppGrid.
-            }
+            } catch (_error) {}
         }
 
         return false;
     }
 
     _isBackgroundTarget(target) {
-        const appDisplay =
-            Main.overview?._overview?._controls?._appDisplay;
+        const appDisplay = Main.overview?._overview?._controls?._appDisplay;
 
-        // Empty Overview background.
         if (
             typeof target.get_name === "function" &&
             target.get_name() === "overviewGroup"
@@ -364,12 +323,8 @@ export default class CloseOverviewController {
             return true;
         }
 
-        // In AppGrid the reactive AppDisplay fills the monitor area around
-        // its scroll view, so clicks in those margins target AppDisplay itself.
         if (appDisplay?.visible && target === appDisplay) return true;
 
-        // This must be the actual reactive target, not just an ancestor,
-        // so clicks on AppGrid icons and folders continue to work normally.
         if (
             typeof target.get_style_class_name === "function" &&
             [
@@ -381,8 +336,6 @@ export default class CloseOverviewController {
             return true;
         }
 
-        // WindowPicker may return an actor inside a workspace. Stop at a
-        // WindowPreview so clicking a real window does not close Overview.
         let current = target;
 
         while (current) {

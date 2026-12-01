@@ -218,7 +218,6 @@ export class IconAppearanceController {
         label.clip_to_allocation = false;
 
         if (!Number.isFinite(label._chVisibleLineHeight)) {
-            // Remove the previous height request before measuring.
             label.set_height(-1);
 
             const [, naturalHeight] =
@@ -236,7 +235,6 @@ export class IconAppearanceController {
         }
 
         if (!Number.isFinite(label._chUnwrappedLineHeight)) {
-            // Measure the natural single-line height without width constraints.
             label.set_height(-1);
 
             const [, naturalHeight] = label.get_preferred_height(-1);

@@ -166,7 +166,6 @@ export class OverviewChromeController {
             const panel = Main.panel;
             const panelBox = Main.layoutManager?.panelBox;
 
-
             if (panelBox) panelBox.set_height(-1);
 
             if (this._panelWasVisibleBeforeHide) {

@@ -324,7 +324,6 @@ export default class Lifecycle {
                 this._diagnostics,
             );
 
-            /* Dependencies are enabled from lower level to higher level. */
             this._enableComponent(
                 "overview-chrome",
                 this._overviewChromeController,
