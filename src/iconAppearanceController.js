@@ -88,8 +88,11 @@ export class IconAppearanceController {
             return;
         }
 
-        label.opacity = shouldShow ? 255 : 0;
-        label.visible = shouldShow;
+        const targetOpacity = shouldShow ? 255 : 0;
+
+        if (label.opacity !== targetOpacity) label.opacity = targetOpacity;
+
+        if (!label.visible) label.visible = true;
     }
 
     lockTileSize(item) {
@@ -165,41 +168,22 @@ export class IconAppearanceController {
         const curveName = this._settings.get_string(
             "app-grid-icon-hover-curve",
         );
+
         const durationKey = visible
             ? "app-grid-icon-hover-in-durations"
             : "app-grid-icon-hover-out-durations";
+
         const duration = getCurveDuration(durationKey, curveName);
-        const generation = (item._chLabelOpacityGeneration ?? 0) + 1;
-        item._chLabelOpacityGeneration = generation;
+
+        item._chLabelOpacityGeneration =
+            (item._chLabelOpacityGeneration ?? 0) + 1;
 
         label.remove_transition("opacity");
-
-        if (visible) {
-            if (!label.visible) label.opacity = 0;
-
-            label.visible = true;
-        }
 
         label.ease({
             opacity: visible ? 255 : 0,
             mode: Clutter.AnimationMode.EASE_OUT_QUAD,
             duration,
-            onComplete: () => {
-                if (
-                    !this._isActorUsable(item) ||
-                    !this._isActorUsable(label) ||
-                    item._chLabelOpacityGeneration !== generation
-                )
-                    return;
-
-                if (
-                    !visible &&
-                    item._chIconHovered !== true &&
-                    this._settings.get_string("app-grid-names-visibility") ===
-                        "hover"
-                )
-                    label.visible = false;
-            },
         });
     }
 
@@ -224,19 +208,45 @@ export class IconAppearanceController {
         label.set_width(APP_ICON_TILE_SIZE);
         label.clip_to_allocation = false;
 
-        if (!label._chSingleLineHeight) {
+        if (!Number.isFinite(label._chVisibleLineHeight)) {
+            // Remove the previous height request before measuring.
+            label.set_height(-1);
+
             const [, naturalHeight] =
                 label.get_preferred_height(APP_ICON_TILE_SIZE);
 
+            const lineCount = Math.max(
+                1,
+                label.clutter_text.get_layout().get_line_count(),
+            );
+
+            const lineHeight = naturalHeight / lineCount;
+
+            if (Number.isFinite(lineHeight) && lineHeight > 0)
+                label._chVisibleLineHeight = lineHeight;
+        }
+
+        if (!Number.isFinite(label._chUnwrappedLineHeight)) {
+            // Measure the natural single-line height without width constraints.
+            label.set_height(-1);
+
+            const [, naturalHeight] = label.get_preferred_height(-1);
+
             if (Number.isFinite(naturalHeight) && naturalHeight > 0)
-                label._chSingleLineHeight = naturalHeight;
+                label._chUnwrappedLineHeight = naturalHeight;
         }
 
         if (
-            Number.isFinite(label._chSingleLineHeight) &&
-            label._chSingleLineHeight > 0
-        )
-            label.set_height(label._chSingleLineHeight * 4);
+            Number.isFinite(label._chUnwrappedLineHeight) &&
+            label._chUnwrappedLineHeight > 0
+        ) {
+            const targetHeight = label._chUnwrappedLineHeight * 4;
+
+            if (label._chAppliedOverlayHeight !== targetHeight) {
+                label.set_height(targetHeight);
+                label._chAppliedOverlayHeight = targetHeight;
+            }
+        }
 
         label.clutter_text.set({
             x_align: Clutter.ActorAlign.CENTER,

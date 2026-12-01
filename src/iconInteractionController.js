@@ -1,4 +1,3 @@
-import Pango from "gi://Pango";
 import Clutter from "gi://Clutter";
 import Gio from "gi://Gio";
 import GObject from "gi://GObject";
@@ -46,7 +45,10 @@ export class IconInteractionController {
     constructor(settings, appDisplay) {
         this._settings = settings;
         this._appDisplay = appDisplay;
-        this._hiddenAppsController = new HiddenAppsController(settings, appDisplay);
+        this._hiddenAppsController = new HiddenAppsController(
+            settings,
+            appDisplay,
+        );
         this._runningIndicators = new RunningIndicators(settings);
         this._geometryDiagnostics = new IconGridGeometryDiagnostics();
         this._appearanceController = new IconAppearanceController(
@@ -708,7 +710,9 @@ export class IconInteractionController {
         if (!item._chOpenDesktopFileMenuItem && !enabled) return;
 
         if (item._chOpenDesktopFileMenu !== menu) {
-            const menuItem = new PopupMenu.PopupMenuItem("Відкрити файл .desktop");
+            const menuItem = new PopupMenu.PopupMenuItem(
+                "Відкрити файл .desktop",
+            );
             menuItem.connect("activate", () => {
                 openDesktopFileForIcon(item);
                 Main.overview.hide();
@@ -766,11 +770,9 @@ export class IconInteractionController {
     _ensureDiscreteGpuMenuVisibility(item) {
         const menu = item?._menu;
 
-        if (!menu || !this._isActorUsable(menu))
-            return;
+        if (!menu || !this._isActorUsable(menu)) return;
 
-        if (!menu._onGpuMenuItem ||
-            typeof menu._updateGpuItem !== "function")
+        if (!menu._onGpuMenuItem || typeof menu._updateGpuItem !== "function")
             return;
 
         if (
@@ -810,8 +812,7 @@ export class IconInteractionController {
     _applyDiscreteGpuMenuVisibility(menu) {
         const gpuMenuItem = menu?._onGpuMenuItem;
 
-        if (!gpuMenuItem)
-            return;
+        if (!gpuMenuItem) return;
 
         const nativeVisibility = Boolean(gpuMenuItem.visible);
         const enabled = this._settings.get_boolean(
@@ -833,8 +834,7 @@ export class IconInteractionController {
         ) {
             if (item._chDiscreteGpuMenuHadOwnUpdate)
                 menu._updateGpuItem = originalUpdate;
-            else
-                delete menu._updateGpuItem;
+            else delete menu._updateGpuItem;
 
             try {
                 originalUpdate?.call(menu);
@@ -1071,8 +1071,6 @@ export class IconInteractionController {
             )
                 return;
 
-            const clutterText = label.clutter_text;
-
             const expand =
                 this._forcedHighlight ||
                 this._chIconHovered ||
@@ -1090,16 +1088,6 @@ export class IconInteractionController {
                 controller._isActorUsable(this._iconContainer)
             )
                 this._iconContainer.clip_to_allocation = false;
-
-            clutterText.set({
-                line_wrap: expand,
-                line_wrap_mode: expand
-                    ? Pango.WrapMode.WORD_CHAR
-                    : Pango.WrapMode.NONE,
-                ellipsize: expand
-                    ? Pango.EllipsizeMode.NONE
-                    : Pango.EllipsizeMode.END,
-            });
         };
 
         item._chIconEnterId = icon.connect("enter-event", () => {
