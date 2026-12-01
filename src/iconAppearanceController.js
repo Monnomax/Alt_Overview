@@ -80,10 +80,19 @@ export class IconAppearanceController {
         const modeChanged = item._chNameVisibilityMode !== mode;
 
         if (modeChanged) {
+            item._chGridLabelAnimationGeneration =
+                (item._chGridLabelAnimationGeneration ?? 0) + 1;
+
+            item._chGridLabelAnimationPending = false;
+            item._chGridLabelExitPending = false;
+
             item._chLabelOpacityGeneration =
                 (item._chLabelOpacityGeneration ?? 0) + 1;
+
             label.remove_transition("opacity");
             item._chNameVisibilityMode = mode;
+        } else if (mode === "always" && item._chGridLabelExitPending) {
+            return;
         } else if (label.get_transition("opacity")) {
             return;
         }

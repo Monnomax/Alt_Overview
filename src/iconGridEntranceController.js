@@ -25,13 +25,13 @@ function _altIconEntranceSnapshot(actor) {
         mapped: read(() => actor.mapped),
         destroyed: read(() => actor.is_destroyed?.() ?? false),
         opacityTransition: read(() =>
-            Boolean(actor.get_transition?.("opacity"))
+            Boolean(actor.get_transition?.("opacity")),
         ),
         scaleXTransition: read(() =>
-            Boolean(actor.get_transition?.("scale-x"))
+            Boolean(actor.get_transition?.("scale-x")),
         ),
         scaleYTransition: read(() =>
-            Boolean(actor.get_transition?.("scale-y"))
+            Boolean(actor.get_transition?.("scale-y")),
         ),
     };
 }
@@ -190,14 +190,86 @@ export class IconGridEntranceController {
         this._onOverviewStateChanged();
     }
 
-    /*
-     * Animate BaseIcon._iconBin instead of St.Icon or the running overlay.
-     * RunningIndicators.ensureOverlay() replaces the iconBin child,
-     * but the iconBin itself remains stable throughout the operation.
-     */
     _getGridAnimationActor(item) {
         const iconBin = item?.icon?._iconBin;
         return this._isActorUsable(iconBin) ? iconBin : null;
+    }
+
+    _animateAlwaysVisibleLabel(item, visible, duration) {
+        if (this._settings.get_string("app-grid-names-visibility") !== "always")
+            return;
+
+        const label = item?.icon?.label;
+        if (!this._isActorUsable(label)) return;
+
+        const generation = (item._chGridLabelAnimationGeneration ?? 0) + 1;
+
+        item._chGridLabelAnimationGeneration = generation;
+        item._chGridLabelAnimationPending = true;
+        item._chGridLabelExitPending = !visible;
+
+        item._chLabelOpacityGeneration =
+            (item._chLabelOpacityGeneration ?? 0) + 1;
+
+        label.remove_transition("opacity");
+
+        if (visible) {
+            label.opacity = 0;
+            label.visible = true;
+        } else if (!label.visible) {
+            label.visible = true;
+        }
+
+        label.ease({
+            opacity: visible ? 255 : 0,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            duration,
+
+            onComplete: () => {
+                if (
+                    !this._isActorUsable(item) ||
+                    !this._isActorUsable(label) ||
+                    item._chGridLabelAnimationGeneration !== generation
+                )
+                    return;
+
+                item._chGridLabelAnimationPending = false;
+
+                if (visible) item._chGridLabelExitPending = false;
+            },
+        });
+    }
+
+    _restoreAnimatedLabel(item) {
+        if (
+            !item?._chGridLabelAnimationPending &&
+            !item?._chGridLabelExitPending
+        )
+            return;
+
+        const label = item.icon?.label;
+
+        item._chGridLabelAnimationGeneration =
+            (item._chGridLabelAnimationGeneration ?? 0) + 1;
+
+        item._chGridLabelAnimationPending = false;
+        item._chGridLabelExitPending = false;
+
+        item._chLabelOpacityGeneration =
+            (item._chLabelOpacityGeneration ?? 0) + 1;
+
+        if (!this._isActorUsable(label)) return;
+
+        label.remove_transition("opacity");
+        label.visible = true;
+
+        const mode = this._settings.get_string("app-grid-names-visibility");
+
+        const shouldShow =
+            mode === "always" ||
+            (mode === "hover" && item._chIconHovered === true);
+
+        label.opacity = shouldShow ? 255 : 0;
     }
 
     _restoreActiveAnimationActors() {
@@ -207,6 +279,8 @@ export class IconGridEntranceController {
         for (let index = 0; index < grid.get_n_children(); index++) {
             const item = grid.get_child_at_index(index);
             if (!this._isActorUsable(item)) continue;
+
+            this._restoreAnimatedLabel(item);
 
             const actor = this._getGridAnimationActor(item);
             if (!this._isActorUsable(actor)) continue;
@@ -264,6 +338,12 @@ export class IconGridEntranceController {
             animationActor._chGridEntranceOpacityPending = false;
             animationActor._chGridExitPending = true;
 
+            this._animateAlwaysVisibleLabel(
+                item,
+                false,
+                APP_GRID_EXIT_ANIMATION_DURATION,
+            );
+
             IconAnimator.scale(animationActor, {
                 active: true,
                 targetScale: 0.5,
@@ -288,6 +368,8 @@ export class IconGridEntranceController {
         for (let index = 0; index < grid.get_n_children(); index++) {
             const item = grid.get_child_at_index(index);
             if (!this._isActorUsable(item)) continue;
+
+            this._restoreAnimatedLabel(item);
 
             const icon = item.icon?.icon;
             if (!this._isActorUsable(icon)) continue;
@@ -378,16 +460,13 @@ export class IconGridEntranceController {
                 icon,
                 iconBin,
                 overlay:
-                    overlay && this._isActorUsable(overlay)
-                        ? overlay
-                        : null,
+                    overlay && this._isActorUsable(overlay) ? overlay : null,
                 animationActor,
                 start: {
                     icon: _altIconEntranceSnapshot(icon),
                     iconBin: _altIconEntranceSnapshot(iconBin),
                     overlay: _altIconEntranceSnapshot(overlay),
-                    animationActor:
-                        _altIconEntranceSnapshot(animationActor),
+                    animationActor: _altIconEntranceSnapshot(animationActor),
                 },
             });
 
@@ -397,6 +476,8 @@ export class IconGridEntranceController {
             animationActor._chGridEntranceGeneration = generation;
             animationActor._chGridEntranceOpacityPending = true;
             animationActor.opacity = 0;
+
+            this._animateAlwaysVisibleLabel(item, true, duration);
 
             IconAnimator.scale(animationActor, {
                 active: true,
@@ -448,12 +529,10 @@ export class IconGridEntranceController {
                             }
                         };
 
-                        const currentIcon = read(
-                            () => entry.item?.icon?.icon
-                        );
+                        const currentIcon = read(() => entry.item?.icon?.icon);
 
                         const overlayCandidate = read(
-                            () => entry.item?._chRunningOverlay
+                            () => entry.item?._chRunningOverlay,
                         );
 
                         const currentOverlay =
@@ -463,18 +542,17 @@ export class IconGridEntranceController {
                                 : null;
 
                         const currentIconBin = read(
-                            () => entry.item?.icon?._iconBin
+                            () => entry.item?.icon?._iconBin,
                         );
 
-                        const currentActor =
-                            this._isActorUsable(currentIconBin)
-                                ? currentIconBin
-                                : currentOverlay ?? currentIcon;
+                        const currentActor = this._isActorUsable(currentIconBin)
+                            ? currentIconBin
+                            : (currentOverlay ?? currentIcon);
 
-                        const animationState =
-                            _altIconEntranceSnapshot(entry.animationActor);
-                        const iconState =
-                            _altIconEntranceSnapshot(currentIcon);
+                        const animationState = _altIconEntranceSnapshot(
+                            entry.animationActor,
+                        );
+                        const iconState = _altIconEntranceSnapshot(currentIcon);
                         const iconBinState =
                             _altIconEntranceSnapshot(currentIconBin);
                         const overlayState =
@@ -489,8 +567,7 @@ export class IconGridEntranceController {
                         if (entry.iconBin !== currentIconBin)
                             changes.push("icon-bin-reference-changed");
 
-                        const overlayChanged =
-                            entry.overlay !== currentOverlay;
+                        const overlayChanged = entry.overlay !== currentOverlay;
 
                         if (entry.animationActor !== currentActor)
                             changes.push("animation-actor-changed");
@@ -505,7 +582,7 @@ export class IconGridEntranceController {
                         const reducedScale = (state) =>
                             [state?.scaleX, state?.scaleY].some(
                                 (value) =>
-                                    Number.isFinite(value) && value < 0.95
+                                    Number.isFinite(value) && value < 0.95,
                             );
 
                         if (lowOpacity(animationState))
@@ -524,13 +601,10 @@ export class IconGridEntranceController {
                             issues.push("icon-scale-low");
 
                         const overlayIcon = read(
-                            () => entry.item?._chRunningOverlayIcon
+                            () => entry.item?._chRunningOverlayIcon,
                         );
 
-                        if (
-                            currentOverlay &&
-                            overlayIcon !== currentIcon
-                        )
+                        if (currentOverlay && overlayIcon !== currentIcon)
                             issues.push("overlay-icon-mismatch");
 
                         if (
@@ -558,7 +632,7 @@ export class IconGridEntranceController {
                     const affected = records.filter(
                         (record) =>
                             record.issues.length > 0 ||
-                            record.changes.length > 0
+                            record.changes.length > 0,
                     );
 
                     console.log(
@@ -568,11 +642,11 @@ export class IconGridEntranceController {
                             records: affected.length
                                 ? affected.slice(0, 20)
                                 : records.slice(0, 5),
-                        })}`
+                        })}`,
                     );
 
                     return GLib.SOURCE_REMOVE;
-                }
+                },
             );
         }
     }
