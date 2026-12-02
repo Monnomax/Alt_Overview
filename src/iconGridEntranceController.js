@@ -194,6 +194,88 @@ export class IconGridEntranceController {
         return this._isActorUsable(iconBin) ? iconBin : null;
     }
 
+    _getPageControlActors() {
+        const appDisplay = this._appDisplay;
+        const overlay = appDisplay?._chOverlayContainer;
+
+        const navigation = overlay
+            ?.get_children?.()
+            .find((actor) => actor?.get_name?.() === "ch-page-navigation");
+
+        const children = navigation?.get_children?.() ?? [];
+
+        const previousButton = children.find(
+            (actor) => actor?.get_name?.() === "ch-page-navigation-previous",
+        );
+
+        const nextButton = children.find(
+            (actor) => actor?.get_name?.() === "ch-page-navigation-next",
+        );
+
+        return [previousButton, appDisplay?._pageIndicators, nextButton].filter(
+            (actor, index, actors) =>
+                this._isActorUsable(actor) && actors.indexOf(actor) === index,
+        );
+    }
+
+    _cancelPageArrowMapWait(actor) {
+        const signalId = actor?._chGridControlMappedSignalId;
+
+        if (!signalId) return;
+
+        try {
+            actor.disconnect(signalId);
+        } catch (_error) {}
+
+        actor._chGridControlMappedSignalId = 0;
+    }
+
+    _animatePageControls(visible, duration) {
+        for (const actor of this._getPageControlActors()) {
+            actor._chGridControlAnimationGeneration =
+                (actor._chGridControlAnimationGeneration ?? 0) + 1;
+
+            const generation = actor._chGridControlAnimationGeneration;
+
+            actor._chGridControlAnimationPending = false;
+            actor.remove_transition("opacity");
+
+            if (!actor.visible) continue;
+
+            actor._chGridControlAnimationPending = true;
+
+            if (visible) actor.opacity = 0;
+
+            actor.ease({
+                opacity: visible ? 255 : 0,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                duration,
+
+                onComplete: () => {
+                    if (
+                        !this._isActorUsable(actor) ||
+                        actor._chGridControlAnimationGeneration !== generation
+                    )
+                        return;
+
+                    actor._chGridControlAnimationPending = false;
+                },
+            });
+        }
+    }
+
+    _restoreAnimatedPageControls() {
+        for (const actor of this._getPageControlActors()) {
+            actor._chGridControlAnimationGeneration =
+                (actor._chGridControlAnimationGeneration ?? 0) + 1;
+
+            actor._chGridControlAnimationPending = false;
+            actor.remove_transition("opacity");
+
+            actor.opacity = actor.visible ? 255 : 0;
+        }
+    }
+
     _animateAlwaysVisibleLabel(item, visible, duration) {
         if (this._settings.get_string("app-grid-names-visibility") !== "always")
             return;
@@ -272,6 +354,7 @@ export class IconGridEntranceController {
     }
 
     _restoreActiveAnimationActors() {
+        this._restoreAnimatedPageControls();
         const grid = this._appDisplay?._grid;
         if (!grid) return;
 
@@ -321,6 +404,8 @@ export class IconGridEntranceController {
                       grid.get_child_at_index(index),
                   );
 
+        this._animatePageControls(false, APP_GRID_EXIT_ANIMATION_DURATION);
+
         for (const item of items) {
             if (!this._isActorUsable(item) || item.visible === false) continue;
 
@@ -361,6 +446,7 @@ export class IconGridEntranceController {
     }
 
     _restoreExitActors() {
+        this._restoreAnimatedPageControls();
         const grid = this._appDisplay?._grid;
         if (!grid) return;
 
@@ -431,6 +517,8 @@ export class IconGridEntranceController {
             "app-grid-icon-hover-in-durations",
             curveName,
         );
+
+        this._animatePageControls(true, duration);
 
         let animated = false;
         const diagnosticEntries = [];

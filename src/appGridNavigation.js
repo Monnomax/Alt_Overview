@@ -520,8 +520,24 @@ export class AppGridNavigation {
         const showButtons = this._settings.get_boolean(
             "show-app-grid-navigation-buttons",
         );
+
         for (const button of [this._previousButton, this._nextButton]) {
             if (!button) continue;
+
+            if (button._chGridControlAnimationPending) {
+                if (showButtons) {
+                    button.visible = true;
+                    button.reactive = true;
+                    button.can_focus = true;
+                    continue;
+                }
+
+                button._chGridControlAnimationGeneration =
+                    (button._chGridControlAnimationGeneration ?? 0) + 1;
+
+                button._chGridControlAnimationPending = false;
+            }
+
             button.remove_transition("opacity");
             button.visible = showButtons;
             button.opacity = showButtons ? 255 : 0;
