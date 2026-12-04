@@ -259,6 +259,7 @@ export class AppGridNavigation {
         this._createNavigation();
         this._updateNavigationOrientation();
         this._enforceNavigationButtonsVisibility();
+        this._updateNavigationButtonOpacity();
     }
 
     _patchPageIndicators(pageIndicators) {
@@ -268,10 +269,12 @@ export class AppGridNavigation {
         ) {
             this._originalUpdateIndicator = pageIndicators._updateIndicator;
             const originalUpdateIndicator = this._originalUpdateIndicator;
+            const navigation = this;
 
             pageIndicators._updateIndicator = function (indicator, pageIndex) {
                 originalUpdateIndicator.call(this, indicator, pageIndex);
                 indicator?.child?.set_scale(1, 1);
+                navigation._updateNavigationButtonOpacity();
             };
         }
     }
@@ -514,6 +517,25 @@ export class AppGridNavigation {
                 ? "go-down-symbolic"
                 : "go-next-symbolic";
         }
+    }
+
+    _updateNavigationButtonOpacity() {
+        const grid = this._appDisplay?._grid;
+        const currentPage = grid?.currentPage ?? 0;
+        const nPages =
+            typeof grid?.nPages === "function"
+                ? grid.nPages()
+                : (grid?.nPages ?? 0);
+
+        if (nPages <= 0) return;
+
+        const previousIcon = this._previousButton?.get_child?.();
+        const nextIcon = this._nextButton?.get_child?.();
+
+        if (previousIcon)
+            previousIcon.opacity = currentPage <= 0 ? 128 : 255;
+        if (nextIcon)
+            nextIcon.opacity = currentPage >= nPages - 1 ? 128 : 255;
     }
 
     _enforceNavigationButtonsVisibility() {
