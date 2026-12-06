@@ -1,4 +1,5 @@
 import Clutter from "gi://Clutter";
+import Shell from "gi://Shell";
 import Gio from "gi://Gio";
 import GObject from "gi://GObject";
 import { InjectionManager } from "resource:///org/gnome/shell/extensions/extension.js";
@@ -45,6 +46,8 @@ export class IconInteractionController {
     constructor(settings, appDisplay) {
         this._settings = settings;
         this._appDisplay = appDisplay;
+        this._appLaunchPending = false;
+        this._appLaunchGeneration = 0;
         this._hiddenAppsController = new HiddenAppsController(
             settings,
             appDisplay,
@@ -166,6 +169,9 @@ export class IconInteractionController {
     }
 
     disable() {
+        this._appLaunchGeneration++;
+        this._appLaunchPending = false;
+
         this._hiddenAppsController?.destroy();
         this._hiddenAppsController = null;
         this._folderDragDiagnosticsController?.destroy();
@@ -271,6 +277,16 @@ export class IconInteractionController {
 
                 item._chFolderViewInteractionHandled = false;
                 continue;
+            }
+
+            if (item._chActivationOverrideInstalled) {
+                if (item._chActivateHadOwnProperty)
+                    item.activate = item._chOriginalActivate;
+                else delete item.activate;
+
+                delete item._chOriginalActivate;
+                delete item._chActivateHadOwnProperty;
+                delete item._chActivationOverrideInstalled;
             }
 
             if (item._chContextMenuOpenStateId) {
@@ -509,22 +525,28 @@ export class IconInteractionController {
         this._geometryDiagnostics.schedule(this._appDisplay, "disabled");
     }
 
-    _animate(item, kind, activeOverride = null) {
-        if (!item || !this._isActorUsable(item)) return;
+    _animate(
+        item,
+        kind,
+        activeOverride = null,
+        onComplete = null,
+        durationOverride = null,
+    ) {
+        if (!item || !this._isActorUsable(item)) return false;
 
         const baseIcon = item.icon;
 
-        if (!baseIcon || !this._isActorUsable(baseIcon)) return;
+        if (!baseIcon || !this._isActorUsable(baseIcon)) return false;
 
         const icon = baseIcon.icon;
 
-        if (!icon || !this._isActorUsable(icon)) return;
+        if (!icon || !this._isActorUsable(icon)) return false;
 
         const overlay = item._chRunningOverlay;
         const animationActor =
             overlay && this._isActorUsable(overlay) ? overlay : icon;
 
-        if (animationActor._chGridExitPending) return;
+        if (animationActor._chGridExitPending) return false;
 
         if (animationActor._chGridEntranceOpacityPending) {
             animationActor._chGridEntranceGeneration =
@@ -545,22 +567,92 @@ export class IconInteractionController {
             kind === "press" ? "app-grid-icon-press" : "app-grid-icon-hover";
 
         const curveName = this._settings.get_string(`${prefix}-curve`);
+        const inDuration =
+            durationOverride ??
+            this._getCurveDuration(`${prefix}-in-durations`, curveName);
+        const outDuration =
+            durationOverride ??
+            this._getCurveDuration(`${prefix}-out-durations`, curveName);
 
-        IconAnimator.scale(animationActor, {
+        return IconAnimator.scale(animationActor, {
             active,
             targetScale: this._settings.get_double(`${prefix}-scale`),
             curveName,
-
-            inDuration: this._getCurveDuration(
-                `${prefix}-in-durations`,
-                curveName,
-            ),
-
-            outDuration: this._getCurveDuration(
-                `${prefix}-out-durations`,
-                curveName,
-            ),
+            inDuration,
+            outDuration,
+            onComplete:
+                typeof onComplete === "function"
+                    ? () => onComplete(animationActor)
+                    : null,
         });
+    }
+
+    _activateAppFromIcon(item, button) {
+        if (!this._isActorUsable(item) || this._appLaunchPending) return;
+
+        const app = item.app;
+        if (!app) {
+            Main.overview.hide();
+            return;
+        }
+
+        const event = Clutter.get_current_event();
+        const modifiers = event ? event.get_state() : 0;
+        const isMiddleButton = button && button === Clutter.BUTTON_MIDDLE;
+        const isCtrlPressed =
+            (modifiers & Clutter.ModifierType.CONTROL_MASK) !== 0;
+        const openNewWindow =
+            app.can_open_new_window() &&
+            app.state === Shell.AppState.RUNNING &&
+            (isCtrlPressed || isMiddleButton);
+
+        this._appLaunchPending = true;
+        const generation = ++this._appLaunchGeneration;
+
+        const launchAppAndCloseOverview = (animationActor = null) => {
+            if (generation !== this._appLaunchGeneration) return;
+
+            if (this._isActorUsable(animationActor)) {
+                let hiddenId = 0;
+                hiddenId = Main.overview.connect("hidden", () => {
+                    try {
+                        Main.overview.disconnect(hiddenId);
+                    } catch (_error) {}
+
+                    if (this._isActorUsable(animationActor))
+                        IconAnimator.reset(animationActor);
+                });
+            }
+
+            try {
+                if (openNewWindow) app.open_new_window(-1);
+                else app.activate();
+            } catch (error) {
+                logError(error, "Alt Overview: не вдалося запустити програму");
+            }
+
+            this._appLaunchPending = false;
+            Main.overview.hide();
+        };
+
+        const curveName = this._settings.get_string(
+            "app-grid-icon-press-curve",
+        );
+        const duration = this._getCurveDuration(
+            "app-grid-icon-press-in-durations",
+            curveName,
+        );
+
+        const animationStarted = this._animate(
+            item,
+            "press",
+            true,
+            (animationActor) => launchAppAndCloseOverview(animationActor),
+            duration,
+        );
+
+        if (!animationStarted && generation === this._appLaunchGeneration)
+            launchAppAndCloseOverview();
     }
 
     _getCurveDuration(key, curveName) {
@@ -968,6 +1060,19 @@ export class IconInteractionController {
         icon.reactive = true;
 
         if (!isFolder && typeof item.activate === "function") {
+            if (!item._chActivationOverrideInstalled) {
+                const activationController = this;
+                item._chOriginalActivate = item.activate;
+                item._chActivateHadOwnProperty =
+                    Object.prototype.hasOwnProperty.call(item, "activate");
+
+                item.activate = function (button) {
+                    activationController._activateAppFromIcon(this, button);
+                };
+
+                item._chActivationOverrideInstalled = true;
+            }
+
             const leftClickGesture = new Clutter.ClickGesture({
                 required_button: Clutter.BUTTON_PRIMARY,
             });
