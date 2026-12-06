@@ -29,8 +29,7 @@ export class AppGridContextMenuController {
         this._isActorUsable = helpers.isActorUsable;
         this._disconnectSignalSafely = helpers.disconnectSignalSafely;
         this._removeActionSafely = helpers.removeActionSafely;
-        this._animate = helpers.animate;
-        this._animateLabelVisibility = helpers.animateLabelVisibility;
+        this._animationController = helpers.animationController;
         this._hoverZPosition = helpers.hoverZPosition;
 
         this._openDesktopFileMenuChangedId = settings.connect(
@@ -208,9 +207,9 @@ export class AppGridContextMenuController {
         );
 
         if (namesMode === "hover" && this._isActorUsable(label))
-            this._animateLabelVisibility(item, hovered);
+            this._animationController.animateLabelVisibility(item, hovered);
 
-        this._animate(item, "hover", hovered);
+        this._animationController.animate(item, "hover", hovered);
     }
 
     _ensureOpenDesktopFileMenu(item) {

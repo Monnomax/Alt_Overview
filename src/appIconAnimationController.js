@@ -5,8 +5,8 @@ import { IconAnimator } from "./iconAnimations.js";
 
 /**
  * Owns App Grid icon animation and application activation.
- * The gesture and context-menu controllers call this module through the
- * callbacks exposed by IconInteractionController.
+ * Gesture and context-menu controllers receive this controller as a direct
+ * dependency from IconInteractionController.
  */
 export class AppIconAnimationController {
     constructor(settings, helpers) {

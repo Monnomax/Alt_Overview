@@ -2,8 +2,8 @@ import Clutter from "gi://Clutter";
 
 /**
  * Owns pointer, click and drag interactions for App Grid icons.
- * Icon styling and application activation remain delegated to their existing
- * controllers through the callbacks supplied by IconInteractionController.
+ * Icon styling, animation, activation and menu operations are delegated to
+ * their owning controllers through direct references supplied by the coordinator.
  */
 export class AppIconGestureController {
     constructor(settings, helpers) {
@@ -11,20 +11,10 @@ export class AppIconGestureController {
         this._isActorUsable = helpers.isActorUsable;
         this._disconnectSignalSafely = helpers.disconnectSignalSafely;
         this._removeActionSafely = helpers.removeActionSafely;
-        this._runningIndicators = {
-            ensureOverlay: helpers.ensureRunningOverlay,
-        };
-        this._restoreFolderLongPressGesture = helpers.restoreFolderLongPressGesture;
-        this._contextMenuController = {
-            ensureOpenDesktopFileMenuHook: helpers.ensureOpenDesktopFileMenuHook,
-            removeFolderLongPressGesture: helpers.removeFolderLongPressGesture,
-        };
-        this._ensureLabelOverlay = helpers.ensureLabelOverlay;
-        this._animateLabelVisibility = helpers.animateLabelVisibility;
-        this._animate = helpers.animate;
-        this._installFixedPreferredSize = helpers.installFixedPreferredSize;
-        this._closeAppWindows = helpers.closeAppWindows;
-        this._activateAppFromIcon = helpers.activateAppFromIcon;
+        this._runningIndicators = helpers.runningIndicators;
+        this._contextMenuController = helpers.contextMenuController;
+        this._appearanceController = helpers.appearanceController;
+        this._animationController = helpers.animationController;
         this._hoverZPosition = helpers.hoverZPosition;
     }
 
@@ -61,7 +51,7 @@ export class AppIconGestureController {
         const isFolder = item.has_style_class_name?.("app-folder") === true;
 
         if (!isFolder) {
-            this._ensureLabelOverlay(item);
+            this._appearanceController.ensureLabelOverlay(item);
             this._contextMenuController.ensureOpenDesktopFileMenuHook(item);
         }
 
@@ -135,7 +125,7 @@ export class AppIconGestureController {
                     Object.prototype.hasOwnProperty.call(item, "activate");
 
                 item.activate = function (button) {
-                    activationController._activateAppFromIcon(this, button);
+                    activationController._animationController.activateAppFromIcon(this, button);
                 };
 
                 item._chActivationOverrideInstalled = true;
@@ -212,7 +202,7 @@ export class AppIconGestureController {
             });
         }
 
-        this._installFixedPreferredSize(item);
+        this._appearanceController.installFixedPreferredSize(item);
 
         if (
             !item._chOriginalUpdateMultiline &&
@@ -274,7 +264,7 @@ export class AppIconGestureController {
             const mode = this._settings.get_string("app-grid-names-visibility");
 
             if (mode === "hover" && label && this._isActorUsable(label))
-                this._animateLabelVisibility(item, true);
+                this._animationController.animateLabelVisibility(item, true);
 
             item.clip_to_allocation = false;
             baseIcon.clip_to_allocation = false;
@@ -285,7 +275,7 @@ export class AppIconGestureController {
             item.z_position = this._hoverZPosition;
             item._updateMultiline();
 
-            this._animate(item, "hover", true);
+            this._animationController.animate(item, "hover", true);
 
             return Clutter.EVENT_PROPAGATE;
         });
@@ -308,25 +298,41 @@ export class AppIconGestureController {
             const mode = this._settings.get_string("app-grid-names-visibility");
 
             if (mode === "hover" && label && this._isActorUsable(label))
-                this._animateLabelVisibility(item, false);
+                this._animationController.animateLabelVisibility(item, false);
 
             item.z_position = 0;
             item._updateMultiline();
 
-            this._animate(item, "hover", false);
+            this._animationController.animate(item, "hover", false);
 
             return Clutter.EVENT_PROPAGATE;
         });
 
         item._chPressHandlerId = item.connect("notify::pressed", () => {
             if (this._isActorUsable(item) && item._chIconHovered)
-                this._animate(item, "press");
+                this._animationController.animate(item, "press");
         });
     }
+    _closeAppWindows(item) {
+        const app = item?.app;
+        if (!app) return;
+
+        const windows = app.get_windows?.() ?? [];
+        if (windows.length === 0) return;
+
+        const timestamp = global.get_current_time();
+        for (const window of windows) {
+            if (!window) continue;
+            if (typeof window.can_close === "function" && !window.can_close())
+                continue;
+            window.delete(timestamp);
+        }
+    }
+
     cleanupFolderItem(item) {
         if (!item) return;
 
-        this._restoreFolderLongPressGesture(item);
+        this._contextMenuController.restoreFolderLongPressGesture(item);
         item._chFolderViewInteractionHandled = false;
     }
 
