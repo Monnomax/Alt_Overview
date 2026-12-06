@@ -1,4 +1,5 @@
 import Clutter from "gi://Clutter";
+import { IconAnimator } from "./iconAnimations.js";
 export const APP_ICON_SIZES = {
     normal: 80,
     large: 90,
@@ -263,6 +264,116 @@ export class IconAppearanceController {
         const key = this._settings.get_string("app-grid-icon-size");
         const size = APP_ICON_SIZES[key] ?? APP_ICON_SIZES.normal;
         label.translation_y = LABEL_OFFSET_Y + size / 2;
+    }
+
+    cleanupFolderItem(item) {
+        if (!item || !this._isActorUsable(item)) return;
+
+        const baseIconRef = item.icon;
+        const baseIcon =
+            baseIconRef && this._isActorUsable(baseIconRef) ? baseIconRef : null;
+        const labelRef = baseIcon?.label;
+        const label =
+            labelRef && this._isActorUsable(labelRef) ? labelRef : null;
+
+        this._restoreLabelVisibility(item, label);
+    }
+
+    cleanupItem(item) {
+        if (!item || !this._isActorUsable(item)) return;
+
+        const baseIconRef = item.icon;
+        const baseIcon =
+            baseIconRef && this._isActorUsable(baseIconRef) ? baseIconRef : null;
+        const labelRef = baseIcon?.label;
+        const label =
+            labelRef && this._isActorUsable(labelRef) ? labelRef : null;
+        const iconRef = baseIcon?.icon;
+        const icon =
+            iconRef && this._isActorUsable(iconRef) ? iconRef : null;
+        const iconBinRef = baseIcon?._iconBin;
+        const iconBin =
+            iconBinRef && this._isActorUsable(iconBinRef) ? iconBinRef : null;
+        const iconBoxRef = baseIcon?._box;
+        const iconBox =
+            iconBoxRef && this._isActorUsable(iconBoxRef) ? iconBoxRef : null;
+        const iconContainerRef = item._iconContainer;
+        const iconContainer =
+            iconContainerRef && this._isActorUsable(iconContainerRef)
+                ? iconContainerRef
+                : null;
+
+        if (
+            label &&
+            iconBox &&
+            iconContainer &&
+            label.get_parent() === iconContainer
+        ) {
+            iconContainer.remove_child(label);
+            iconBox.add_child(label);
+
+            label.set_width(-1);
+            label.translation_y = 0;
+            label.x_align = Clutter.ActorAlign.FILL;
+            label.y_align = Clutter.ActorAlign.FILL;
+            label.x_expand = false;
+            label.y_expand = false;
+            label.clip_to_allocation = true;
+            iconBox.queue_relayout();
+        }
+
+        this._restoreLabelVisibility(item, label);
+
+        try {
+            this._runningIndicators.restore(item, icon, iconBin);
+        } catch (_error) {}
+
+        if (iconBin && iconBin._chOriginalIconBinYAlign !== undefined) {
+            iconBin.y_align = iconBin._chOriginalIconBinYAlign;
+            delete iconBin._chOriginalIconBinYAlign;
+
+            if (iconBin._chOriginalIconBinYExpand !== undefined) {
+                iconBin.y_expand = iconBin._chOriginalIconBinYExpand;
+                delete iconBin._chOriginalIconBinYExpand;
+            }
+            iconBin.queue_relayout();
+        }
+
+        if (icon) {
+            IconAnimator.reset(icon);
+            this._restoreFixedPreferredSize(icon);
+            icon.set_scale(1.0, 1.0);
+            icon.set_size(-1, -1);
+        }
+
+        this._restoreFixedPreferredSize(item);
+
+        item.clip_to_allocation = true;
+        if (baseIcon) baseIcon.clip_to_allocation = true;
+        if (iconBin) iconBin.clip_to_allocation = true;
+        if (icon) icon.clip_to_allocation = true;
+        if (iconContainer) iconContainer.clip_to_allocation = true;
+        item.z_position = 0;
+    }
+
+    _restoreLabelVisibility(item, label) {
+        if (!this._isActorUsable(label)) return;
+
+        item._chLabelOpacityGeneration =
+            (item._chLabelOpacityGeneration ?? 0) + 1;
+        label.remove_transition("opacity");
+        label.opacity = 255;
+        label.visible = true;
+    }
+
+    _restoreFixedPreferredSize(actor) {
+        if (!this._isActorUsable(actor) || !actor._chFixedPreferredSizeInstalled)
+            return;
+
+        actor.get_preferred_size = actor._chOriginalGetPreferredSize;
+        actor._chOriginalGetPreferredSize = null;
+        actor._chFixedPreferredSize = null;
+        actor._chFixedPreferredSizeInstalled = false;
     }
 
     installFixedPreferredSize(item) {
