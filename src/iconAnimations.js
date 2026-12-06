@@ -36,9 +36,10 @@ export class IconAnimator {
             inDuration,
             outDuration,
             startScale = null,
+            onComplete = null,
         },
     ) {
-        if (!actor || actor.is_destroyed?.()) return;
+        if (!actor || actor.is_destroyed?.()) return false;
 
         actor.remove_all_transitions();
         actor.set_pivot_point(0.5, 0.5);
@@ -63,12 +64,18 @@ export class IconAnimator {
             actor.set_scale(initialScale, initialScale);
         }
 
-        actor.ease({
+        const transition = {
             scale_x: scale,
             scale_y: scale,
             mode,
             duration,
-        });
+        };
+
+        if (typeof onComplete === "function")
+            transition.onComplete = onComplete;
+
+        actor.ease(transition);
+        return true;
     }
 
     static reset(actor) {
