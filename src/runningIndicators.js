@@ -1,7 +1,10 @@
 import Cairo from "cairo";
 import Clutter from "gi://Clutter";
+import GLib from "gi://GLib";
 import St from "gi://St";
 import GdkPixbuf from "gi://GdkPixbuf";
+
+const RUNNING_INDICATOR_APPEAR_DELAY = 1000;
 
 const RUNNING_INDICATOR_SETTING_KEYS = new Set([
     "app-grid-running-indicator-width",
@@ -217,6 +220,7 @@ export class RunningIndicators {
             item._chRunningOverlay &&
             !item._chRunningOverlay.is_destroyed?.()
         ) {
+            this._cancelPendingDotVisibility(item);
             this._disconnectSettingsListener(item);
             item._chRunningOverlay.destroy();
         }
@@ -283,6 +287,7 @@ export class RunningIndicators {
         );
         dot.connect("repaint", drawRunningIndicator);
         dot.clip_to_allocation = false;
+        dot.visible = false;
         overlay.add_child(dot);
 
         item._chRunningOverlay = overlay;
@@ -290,14 +295,7 @@ export class RunningIndicators {
         item._chRunningDot = dot;
         item._chRunningDotVisibleId = nativeDot.connect(
             "notify::visible",
-            () => {
-                if (
-                    item._chRunningDot &&
-                    !item._chRunningDot.is_destroyed?.()
-                ) {
-                    item._chRunningDot.visible = nativeDot.visible;
-                }
-            },
+            () => this._updateDotVisibility(item, nativeDot),
         );
         item._chRunningSettingsChangedId = this._settings.connect(
             "changed",
@@ -323,7 +321,7 @@ export class RunningIndicators {
                 this._updateOverlayGeometry(item, currentSize);
             },
         );
-        dot.visible = nativeDot.visible;
+        this._updateDotVisibility(item, nativeDot);
 
         const size =
             Number.isFinite(iconSize) && iconSize > 0
@@ -342,6 +340,44 @@ export class RunningIndicators {
         item._chRunningSettingsChangedId = 0;
     }
 
+    _cancelPendingDotVisibility(item) {
+        const sourceId = item?._chRunningDotVisibilitySourceId;
+        if (!sourceId) return;
+
+        GLib.source_remove(sourceId);
+        item._chRunningDotVisibilitySourceId = 0;
+    }
+
+    _updateDotVisibility(item, nativeDot) {
+        const dot = item?._chRunningDot;
+        if (!dot || dot.is_destroyed?.()) return;
+
+        if (!nativeDot.visible) {
+            this._cancelPendingDotVisibility(item);
+            dot.visible = false;
+            return;
+        }
+
+        if (dot.visible || item._chRunningDotVisibilitySourceId) return;
+
+        item._chRunningDotVisibilitySourceId = GLib.timeout_add(
+            GLib.PRIORITY_DEFAULT,
+            RUNNING_INDICATOR_APPEAR_DELAY,
+            () => {
+                item._chRunningDotVisibilitySourceId = 0;
+                if (
+                    item._chRunningDot !== dot ||
+                    dot.is_destroyed?.() ||
+                    !nativeDot.visible
+                )
+                    return GLib.SOURCE_REMOVE;
+
+                dot.visible = true;
+                return GLib.SOURCE_REMOVE;
+            },
+        );
+    }
+
     updateOverlayGeometry(item, iconSize) {
         this._updateOverlayGeometry(item, iconSize);
     }
@@ -350,6 +386,7 @@ export class RunningIndicators {
         const nativeDot = item?._dot;
         const overlay = item?._chRunningOverlay;
 
+        this._cancelPendingDotVisibility(item);
         this._disconnectSettingsListener(item);
 
         if (
