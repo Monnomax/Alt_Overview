@@ -9,6 +9,7 @@ export class AppGridNavigation {
 
     constructor(settings, appDisplay) {
         this._scrollDirectionChangedId = 0;
+        this._wraparoundChangedId = 0;
         this._settings = settings;
         this._appDisplay = appDisplay;
         this._originalParent = null;
@@ -37,9 +38,18 @@ export class AppGridNavigation {
             "changed::app-grid-scroll-direction",
             () => this.update(),
         );
+        this._wraparoundChangedId = this._settings.connect(
+            "changed::app-grid-wraparound",
+            () => this.update(),
+        );
     }
 
     disable() {
+        if (this._wraparoundChangedId) {
+            this._settings.disconnect(this._wraparoundChangedId);
+            this._wraparoundChangedId = 0;
+        }
+
         if (this._scrollDirectionChangedId) {
             this._settings.disconnect(this._scrollDirectionChangedId);
             this._scrollDirectionChangedId = 0;
@@ -532,10 +542,16 @@ export class AppGridNavigation {
         const previousIcon = this._previousButton?.get_child?.();
         const nextIcon = this._nextButton?.get_child?.();
 
+        const wraparound =
+            nPages > 1 &&
+            this._settings.get_boolean("app-grid-wraparound");
+
         if (previousIcon)
-            previousIcon.opacity = currentPage <= 0 ? 128 : 255;
+            previousIcon.opacity =
+                wraparound || currentPage > 0 ? 255 : 128;
         if (nextIcon)
-            nextIcon.opacity = currentPage >= nPages - 1 ? 128 : 255;
+            nextIcon.opacity =
+                wraparound || currentPage < nPages - 1 ? 255 : 128;
     }
 
     _enforceNavigationButtonsVisibility() {

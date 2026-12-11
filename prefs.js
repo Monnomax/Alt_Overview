@@ -258,6 +258,7 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
             "app-grid-rows",
             "app-grid-icon-size",
             "app-grid-scroll-direction",
+            "app-grid-wraparound",
             "diagnostics-level",
         ];
         const configuration = Object.fromEntries(
@@ -888,6 +889,17 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
             "app-grid-scroll-direction",
             gridGroup,
         );
+
+        const wraparoundRow = new Adw.SwitchRow({
+            title: _("Циклічне прокручування"),
+        });
+        settings.bind(
+            "app-grid-wraparound",
+            wraparoundRow,
+            "active",
+            Gio.SettingsBindFlags.DEFAULT,
+        );
+        gridGroup.add(wraparoundRow);
 
         const navigationGroup = new Adw.PreferencesGroup({
             title: _("Навігація"),

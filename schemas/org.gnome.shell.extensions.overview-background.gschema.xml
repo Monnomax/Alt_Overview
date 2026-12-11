@@ -178,6 +178,12 @@
             <description>Напрямок прокручування коліщатком миші в сітці застосунків.</description>
         </key>
 
+        <key name="app-grid-wraparound" type="b">
+            <default>false</default>
+            <summary>Циклічне прокручування сітки програм</summary>
+            <description>Під час переходу з останньої сторінки на наступну відкривати першу, а з першої на попередню — останню.</description>
+        </key>
+
         <key name="app-grid-edge-fade" type="i">
             <range min="0" max="200" />
             <default>70</default>

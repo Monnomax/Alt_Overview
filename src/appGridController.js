@@ -14,9 +14,13 @@ export class AppGridController {
         this._verticalAdjustmentChangedId = 0;
         this._originalLoadApps = null;
         this._showPinnedAppsChangedId = 0;
+        this._originalGoToPage = null;
+        this._patchedGoToPage = null;
+        this._hadOwnGoToPage = false;
     }
 
     enable() {
+        this._patchPageNavigation();
         this._patchPinnedApps();
         this._patchOrientation();
     }
@@ -25,6 +29,8 @@ export class AppGridController {
         const appDisplay = this._appDisplay;
         const grid = appDisplay?._grid;
         const scrollView = appDisplay?._scrollView;
+
+        this._unpatchPageNavigation();
 
         if (this._showPinnedAppsChangedId) {
             this._settings.disconnect(this._showPinnedAppsChangedId);
@@ -65,6 +71,64 @@ export class AppGridController {
         scrollView.hscrollbar_policy = this._origHScrollbarPolicy;
         scrollView.vscrollbar_policy = this._origVScrollbarPolicy;
         grid.queue_relayout();
+    }
+
+    _patchPageNavigation() {
+        const appDisplay = this._appDisplay;
+
+        if (!appDisplay || typeof appDisplay.goToPage !== "function")
+            return;
+
+        this._originalGoToPage = appDisplay.goToPage;
+        this._hadOwnGoToPage = Object.prototype.hasOwnProperty.call(
+            appDisplay,
+            "goToPage",
+        );
+
+        const controller = this;
+        this._patchedGoToPage = function (pageNumber, ...args) {
+            if (controller._settings.get_boolean("app-grid-wraparound")) {
+                const grid = this._grid;
+                const nPages =
+                    typeof grid?.nPages === "function"
+                        ? grid.nPages()
+                        : (grid?.nPages ?? 0);
+                const currentPage = grid?.currentPage ?? 0;
+
+                if (nPages > 0) {
+                    if (currentPage === 0 && pageNumber === -1)
+                        pageNumber = nPages - 1;
+                    else if (
+                        currentPage === nPages - 1 &&
+                        pageNumber === nPages
+                    )
+                        pageNumber = 0;
+                }
+            }
+
+            return controller._originalGoToPage.call(
+                this,
+                pageNumber,
+                ...args,
+            );
+        };
+
+        appDisplay.goToPage = this._patchedGoToPage;
+    }
+
+    _unpatchPageNavigation() {
+        const appDisplay = this._appDisplay;
+
+        if (appDisplay?.goToPage === this._patchedGoToPage) {
+            if (this._hadOwnGoToPage)
+                appDisplay.goToPage = this._originalGoToPage;
+            else
+                delete appDisplay.goToPage;
+        }
+
+        this._originalGoToPage = null;
+        this._patchedGoToPage = null;
+        this._hadOwnGoToPage = false;
     }
 
     _patchPinnedApps() {
@@ -220,12 +284,12 @@ export class AppGridController {
                 : (grid.nPages ?? 1);
         if (nPages <= 0) return;
 
-        const newPage = Math.min(Math.max(currentPage + step, 0), nPages - 1);
+        const targetPage = currentPage + step;
         if (
-            newPage !== currentPage &&
+            targetPage !== currentPage &&
             typeof appDisplay.goToPage === "function"
         )
-            appDisplay.goToPage(newPage);
+            appDisplay.goToPage(targetPage);
     }
 
     _patchOrientation() {
