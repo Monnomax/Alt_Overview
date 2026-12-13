@@ -136,6 +136,13 @@
                 прокручуванні.</description>
         </key>
 
+        <key name="workspace-switch-duration" type="i">
+            <range min="0" max="1000" />
+            <default>250</default>
+            <summary>Тривалість перемикання робочих столів</summary>
+            <description>Тривалість анімації перемикання між стільницями у Window Picker, у мілісекундах. 0 — миттєве перемикання.</description>
+        </key>
+
         <key name="workspace-size" type="i">
             <range min="-100" max="100" />
             <default>0</default>
@@ -178,10 +185,34 @@
             <description>Напрямок прокручування коліщатком миші в сітці застосунків.</description>
         </key>
 
+        <key name="app-grid-wraparound-mode" type="s">
+            <choices>
+                <choice value="off" />
+                <choice value="jump" />
+                <choice value="seamless" />
+            </choices>
+            <default>"off"</default>
+            <summary>Режим циклічного прокручування сітки програм</summary>
+            <description>Вимикає циклічну навігацію або вибирає миттєвий перехід чи безперервну анімацію між крайніми сторінками.</description>
+        </key>
+
+        <key name="app-grid-wraparound-mode-migrated" type="b">
+            <default>false</default>
+            <summary>Міграцію режиму циклічного прокручування виконано</summary>
+            <description>Службовий параметр для перенесення старого перемикача циклічного прокручування.</description>
+        </key>
+
         <key name="app-grid-wraparound" type="b">
             <default>false</default>
-            <summary>Циклічне прокручування сітки програм</summary>
-            <description>Під час переходу з останньої сторінки на наступну відкривати першу, а з першої на попередню — останню.</description>
+            <summary>Застаріле налаштування циклічного прокручування</summary>
+            <description>Сумісність зі старими версіями Alt Overview. Значення переноситься до app-grid-wraparound-mode.</description>
+        </key>
+
+        <key name="app-grid-page-switch-duration" type="i">
+            <range min="0" max="1000" />
+            <default>300</default>
+            <summary>Тривалість перемикання сторінок App Grid</summary>
+            <description>Тривалість анімації переходу між сторінками сітки програм, у мілісекундах. 0 — миттєве перемикання.</description>
         </key>
 
         <key name="app-grid-edge-fade" type="i">

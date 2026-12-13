@@ -1,5 +1,6 @@
 import Clutter from "gi://Clutter";
 import St from "gi://St";
+import { AppGridWraparoundController } from "./appGridWraparoundController.js";
 
 export class AppGridController {
     constructor(settings, appDisplay) {
@@ -17,10 +18,15 @@ export class AppGridController {
         this._originalGoToPage = null;
         this._patchedGoToPage = null;
         this._hadOwnGoToPage = false;
+        this._wraparoundController = new AppGridWraparoundController(
+            settings,
+            appDisplay,
+        );
     }
 
     enable() {
         this._patchPageNavigation();
+        this._wraparoundController.enable();
         this._patchPinnedApps();
         this._patchOrientation();
     }
@@ -76,8 +82,7 @@ export class AppGridController {
     _patchPageNavigation() {
         const appDisplay = this._appDisplay;
 
-        if (!appDisplay || typeof appDisplay.goToPage !== "function")
-            return;
+        if (!appDisplay || typeof appDisplay.goToPage !== "function") return;
 
         this._originalGoToPage = appDisplay.goToPage;
         this._hadOwnGoToPage = Object.prototype.hasOwnProperty.call(
@@ -87,7 +92,11 @@ export class AppGridController {
 
         const controller = this;
         this._patchedGoToPage = function (pageNumber, ...args) {
-            if (controller._settings.get_boolean("app-grid-wraparound")) {
+            const mode = controller._settings.get_string(
+                "app-grid-wraparound-mode",
+            );
+
+            if (mode === "jump") {
                 const grid = this._grid;
                 const nPages =
                     typeof grid?.nPages === "function"
@@ -104,13 +113,18 @@ export class AppGridController {
                     )
                         pageNumber = 0;
                 }
+            } else if (
+                mode === "seamless" &&
+                controller._wraparoundController.handlePageRequest(
+                    this,
+                    pageNumber,
+                    controller._originalGoToPage,
+                )
+            ) {
+                return;
             }
 
-            return controller._originalGoToPage.call(
-                this,
-                pageNumber,
-                ...args,
-            );
+            return controller._originalGoToPage.call(this, pageNumber, ...args);
         };
 
         appDisplay.goToPage = this._patchedGoToPage;
@@ -119,11 +133,12 @@ export class AppGridController {
     _unpatchPageNavigation() {
         const appDisplay = this._appDisplay;
 
+        this._wraparoundController.disable();
+
         if (appDisplay?.goToPage === this._patchedGoToPage) {
             if (this._hadOwnGoToPage)
                 appDisplay.goToPage = this._originalGoToPage;
-            else
-                delete appDisplay.goToPage;
+            else delete appDisplay.goToPage;
         }
 
         this._originalGoToPage = null;

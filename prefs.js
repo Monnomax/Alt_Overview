@@ -18,6 +18,9 @@ const SEARCH_ENTRY_MODES = ["always", "never", "typing"];
 // Індекси відповідають порядку рядків у Gtk.StringList нижче.
 const APP_GRID_NAMES_VISIBILITY = ["always", "never", "hover"];
 
+// Значення циклічної навігації сітки програм.
+const APP_GRID_WRAPAROUND_MODES = ["off", "jump", "seamless"];
+
 // Індекси відповідають порядку рядків у Gtk.StringList нижче.
 const APP_GRID_ANIMATION_DIRECTIONS = [
     "left-to-right",
@@ -254,11 +257,13 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
             "workspace-size",
             "workspace-spacing-vertical",
             "workspace-spacing-horizontal",
+            "workspace-switch-duration",
+            "app-grid-page-switch-duration",
             "app-grid-columns",
             "app-grid-rows",
             "app-grid-icon-size",
             "app-grid-scroll-direction",
-            "app-grid-wraparound",
+            "app-grid-wraparound-mode",
             "diagnostics-level",
         ];
         const configuration = Object.fromEntries(
@@ -484,6 +489,34 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
             Gio.SettingsBindFlags.DEFAULT,
         );
         overviewElementsGroup.add(dashRow);
+
+        // --- Тривалість анімацій перемикання ---
+        const switchAnimationGroup = new Adw.PreferencesGroup({
+            title: _("Швидкість перемикання"),
+        });
+        page.add(switchAnimationGroup);
+
+        const workspaceSwitchRow = new Adw.ActionRow({
+            title: _("Window Picker — перемикання стільниць"),
+        });
+        const workspaceSwitchControl = this._buildSettingsButtonRegulator(
+            settings,
+            "workspace-switch-duration",
+            { lower: 0, upper: 1000, step: 50 },
+        );
+        workspaceSwitchRow.add_suffix(workspaceSwitchControl.button);
+        switchAnimationGroup.add(workspaceSwitchRow);
+
+        const appGridSwitchRow = new Adw.ActionRow({
+            title: _("App Grid — перемикання сторінок"),
+        });
+        const appGridSwitchControl = this._buildSettingsButtonRegulator(
+            settings,
+            "app-grid-page-switch-duration",
+            { lower: 0, upper: 1000, step: 50 },
+        );
+        appGridSwitchRow.add_suffix(appGridSwitchControl.button);
+        switchAnimationGroup.add(appGridSwitchRow);
 
         // --- Закриття Overview  ---
         const closeOverviewGroup = new Adw.PreferencesGroup({
@@ -890,15 +923,43 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
             gridGroup,
         );
 
-        const wraparoundRow = new Adw.SwitchRow({
+        const wraparoundRow = new Adw.ActionRow({
             title: _("Циклічне прокручування"),
         });
-        settings.bind(
-            "app-grid-wraparound",
-            wraparoundRow,
-            "active",
-            Gio.SettingsBindFlags.DEFAULT,
+        const wraparoundDropdown = new Gtk.DropDown({
+            model: new Gtk.StringList({
+                strings: [
+                    _("Вимкнено"),
+                    _("Jump / Snap"),
+                    _("Seamless / Infinite Loop"),
+                ],
+            }),
+            valign: Gtk.Align.CENTER,
+        });
+
+        const refreshWraparoundMode = () => {
+            const value = settings.get_string("app-grid-wraparound-mode");
+            const index = APP_GRID_WRAPAROUND_MODES.indexOf(value);
+            wraparoundDropdown.set_selected(index >= 0 ? index : 0);
+        };
+        refreshWraparoundMode();
+
+        wraparoundDropdown.connect("notify::selected", () => {
+            const value =
+                APP_GRID_WRAPAROUND_MODES[wraparoundDropdown.selected] ?? "off";
+            if (settings.get_string("app-grid-wraparound-mode") !== value)
+                settings.set_string("app-grid-wraparound-mode", value);
+        });
+
+        const wraparoundChangedId = settings.connect(
+            "changed::app-grid-wraparound-mode",
+            refreshWraparoundMode,
         );
+        wraparoundDropdown.connect("destroy", () =>
+            settings.disconnect(wraparoundChangedId),
+        );
+
+        wraparoundRow.add_suffix(wraparoundDropdown);
         gridGroup.add(wraparoundRow);
 
         const navigationGroup = new Adw.PreferencesGroup({

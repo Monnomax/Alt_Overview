@@ -39,7 +39,7 @@ export class AppGridNavigation {
             () => this.update(),
         );
         this._wraparoundChangedId = this._settings.connect(
-            "changed::app-grid-wraparound",
+            "changed::app-grid-wraparound-mode",
             () => this.update(),
         );
     }
@@ -544,11 +544,10 @@ export class AppGridNavigation {
 
         const wraparound =
             nPages > 1 &&
-            this._settings.get_boolean("app-grid-wraparound");
+            this._settings.get_string("app-grid-wraparound-mode") !== "off";
 
         if (previousIcon)
-            previousIcon.opacity =
-                wraparound || currentPage > 0 ? 255 : 128;
+            previousIcon.opacity = wraparound || currentPage > 0 ? 255 : 128;
         if (nextIcon)
             nextIcon.opacity =
                 wraparound || currentPage < nPages - 1 ? 255 : 128;

@@ -5,6 +5,7 @@ import CloseOverviewController from "./closeOverviewController.js";
 import { Diagnostics } from "./diagnostics.js";
 import { OverviewChromeController } from "./overviewChromeController.js";
 import { AppGridController } from "./appGridController.js";
+import { AnimationSpeedController } from "./animationSpeedController.js";
 import { AppGridLayoutController } from "./appGridLayoutController.js";
 import { DndManager } from "./dndManager.js";
 import { AppGridOrderController } from "./appGridOrderController.js";
@@ -34,6 +35,7 @@ export default class Lifecycle {
 
             this._migrateWorkspaceSize();
             this._migrateSearchEntryMode();
+            this._migrateAppGridWraparoundMode();
 
             this._desktopWallpaperEffectsController =
                 new DesktopWallpaperEffectsController(
@@ -165,6 +167,10 @@ export default class Lifecycle {
         this._disableComponent("icon-interaction", this._iconController);
         this._disableComponent("dnd", this._dndManager);
         this._disableComponent("app-grid-order", this._appGridOrderController);
+        this._disableComponent(
+            "animation-speed",
+            this._animationSpeedController,
+        );
         this._disableComponent("app-grid", this._appGridController);
         this._disableComponent("workspaces", this._workspacesController);
         this._disableComponent("layout", this._layoutController);
@@ -177,6 +183,7 @@ export default class Lifecycle {
         this._iconController = null;
         this._dndManager = null;
         this._appGridController = null;
+        this._animationSpeedController = null;
         this._appGridOrderController = null;
         this._workspacesController = null;
         this._layoutController = null;
@@ -298,6 +305,11 @@ export default class Lifecycle {
                 settings,
                 appDisplay,
             );
+            this._animationSpeedController = new AnimationSpeedController(
+                settings,
+                workspacesDisplay,
+                appDisplay,
+            );
             this._appGridOrderController = new AppGridOrderController(
                 settings,
                 appDisplay,
@@ -332,6 +344,10 @@ export default class Lifecycle {
             this._enableComponent("layout", this._layoutController);
             this._enableComponent("workspaces", this._workspacesController);
             this._enableComponent("app-grid", this._appGridController);
+            this._enableComponent(
+                "animation-speed",
+                this._animationSpeedController,
+            );
             this._enableComponent(
                 "app-grid-order",
                 this._appGridOrderController,
@@ -489,6 +505,7 @@ export default class Lifecycle {
                     layout: Boolean(this._layoutController),
                     workspaces: Boolean(this._workspacesController),
                     appGrid: Boolean(this._appGridController),
+                    animationSpeed: Boolean(this._animationSpeedController),
                     appGridOrder: Boolean(this._appGridOrderController),
                     dnd: Boolean(this._dndManager),
                     iconInteraction: Boolean(this._iconController),
@@ -556,5 +573,25 @@ export default class Lifecycle {
         }
 
         this._settings.set_boolean("search-entry-mode-migrated", true);
+    }
+
+    _migrateAppGridWraparoundMode() {
+        if (this._settings.get_boolean("app-grid-wraparound-mode-migrated"))
+            return;
+
+        const wasEnabled = this._settings.get_boolean("app-grid-wraparound");
+        const currentMode = this._settings.get_string(
+            "app-grid-wraparound-mode",
+        );
+
+        if (wasEnabled && currentMode === "off")
+            this._settings.set_string("app-grid-wraparound-mode", "jump");
+
+        this._settings.set_boolean("app-grid-wraparound-mode-migrated", true);
+        this._diagnostics?.event(
+            "migration",
+            "App Grid wraparound mode migrated",
+            { from: wasEnabled, to: wasEnabled ? "jump" : currentMode },
+        );
     }
 }
