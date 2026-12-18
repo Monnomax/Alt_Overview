@@ -224,6 +224,19 @@
         </key>
 
 
+        <key name="app-grid-running-indicator-enabled" type="b">
+            <default>true</default>
+            <summary>Показувати індикатори активних програм</summary>
+            <description>Якщо вимкнено, маркери відкритих програм не відображаються в App Grid. Інші параметри оформлення зберігаються.</description>
+        </key>
+
+        <key name="app-grid-running-indicator-size" type="i">
+            <range min="30" max="60" />
+            <default>30</default>
+            <summary>Розмір індикатора активних програм</summary>
+            <description>Однаковий розмір ширини та висоти індикатора в пікселях. Точка прив’язки залишається нерухомою під час зміни розміру.</description>
+        </key>
+
         <key name="app-grid-running-indicator-width" type="i">
             <range min="4" max="100" />
             <default>30</default>
@@ -246,7 +259,7 @@
         </key>
 
         <key name="app-grid-running-indicator-corners" type="i">
-            <range min="3" max="12" />
+            <range min="0" max="6" />
             <default>4</default>
             <summary>Кількість кутів індикатора активних програм</summary>
             <description>Кількість вершин форми: 3 — трикутник, 4 — квадрат, 5 — п'ятикутник тощо.</description>
@@ -299,6 +312,12 @@
             <default>"manual"</default>
             <summary>Порядок застосунків у сітці</summary>
             <description>Спосіб упорядкування іконок у сітці програм.</description>
+        </key>
+
+        <key name="settings-namespace-migrated" type="b">
+            <default>false</default>
+            <summary>Перенесення старих налаштувань виконано</summary>
+            <description>Службовий прапорець одноразового перенесення налаштувань із простору Alt Overview до Overview Modifier.</description>
         </key>
 
         <key name="app-grid-launch-counts" type="a{si}">

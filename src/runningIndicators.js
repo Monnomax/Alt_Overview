@@ -14,6 +14,8 @@ const RUNNING_INDICATOR_SETTING_KEYS = new Set([
     "app-grid-running-indicator-position-x",
     "app-grid-running-indicator-position-y",
     "app-grid-running-indicator-dynamic-color",
+    "app-grid-running-indicator-enabled",
+    "app-grid-running-indicator-size",
 ]);
 
 function getAverageAppIconColor(app) {
@@ -71,10 +73,21 @@ function drawRunningIndicator(area) {
 
         const color = area._chDotColor ??
             area._chThemeColor ?? [0.75, 0.75, 0.75];
-        const cornerCount = Math.max(
-            3,
-            Math.min(12, Math.round(Number(area._chDotCorners) || 4)),
-        );
+        const configuredCorners = Math.round(Number(area._chDotCorners));
+        if (configuredCorners === 0) {
+            cr.setSourceRGB(color[0], color[1], color[2]);
+            cr.arc(
+                width / 2,
+                height / 2,
+                Math.min(width, height) / 2 - 0.75,
+                0,
+                Math.PI * 2,
+            );
+            cr.fill();
+            return;
+        }
+
+        const cornerCount = Math.max(3, Math.min(6, configuredCorners || 4));
         const requestedRadius = Math.max(0, Number(area._chDotRadius) || 0);
 
         const startAngle =
@@ -194,6 +207,21 @@ function drawRunningIndicator(area) {
 export class RunningIndicators {
     constructor(settings) {
         this._settings = settings;
+        this._ensureRunningIndicatorSizeSetting();
+    }
+
+    _ensureRunningIndicatorSizeSetting() {
+        if (this._settings.get_user_value("app-grid-running-indicator-size"))
+            return;
+
+        const oldWidth = this._settings.get_int("app-grid-running-indicator-width");
+        const oldHeight = this._settings.get_int("app-grid-running-indicator-height");
+        const average = (oldWidth + oldHeight) / 2;
+        const migratedSize = Math.max(
+            30,
+            Math.min(60, Math.round(average / 5) * 5),
+        );
+        this._settings.set_int("app-grid-running-indicator-size", migratedSize);
     }
 
     ensureOverlay(item, iconSize = null) {
@@ -302,6 +330,11 @@ export class RunningIndicators {
             (_settings, key) => {
                 if (!RUNNING_INDICATOR_SETTING_KEYS.has(key)) return;
 
+                if (key === "app-grid-running-indicator-enabled") {
+                    this._updateDotVisibility(item, nativeDot);
+                    return;
+                }
+
                 if (key === "app-grid-running-indicator-dynamic-color") {
                     dot._chDotColor = this._settings.get_boolean(
                         "app-grid-running-indicator-dynamic-color",
@@ -352,7 +385,10 @@ export class RunningIndicators {
         const dot = item?._chRunningDot;
         if (!dot || dot.is_destroyed?.()) return;
 
-        if (!nativeDot.visible) {
+        if (
+            !this._settings.get_boolean("app-grid-running-indicator-enabled") ||
+            !nativeDot.visible
+        ) {
             this._cancelPendingDotVisibility(item);
             dot.visible = false;
             return;
@@ -368,6 +404,7 @@ export class RunningIndicators {
                 if (
                     item._chRunningDot !== dot ||
                     dot.is_destroyed?.() ||
+                    !this._settings.get_boolean("app-grid-running-indicator-enabled") ||
                     !nativeDot.visible
                 )
                     return GLib.SOURCE_REMOVE;
@@ -444,11 +481,8 @@ export class RunningIndicators {
         icon.set_position(0, 0);
         icon.set_size(size, size);
 
-        const dotWidth = this._settings.get_int(
-            "app-grid-running-indicator-width",
-        );
-        const dotHeight = this._settings.get_int(
-            "app-grid-running-indicator-height",
+        const indicatorSize = this._settings.get_int(
+            "app-grid-running-indicator-size",
         );
         const dotRadius = this._settings.get_int(
             "app-grid-running-indicator-radius",
@@ -465,10 +499,19 @@ export class RunningIndicators {
 
         dot._chDotRadius = dotRadius;
         dot._chDotCorners = dotCorners;
-        dot.set_size(dotWidth, dotHeight);
+        dot.set_size(indicatorSize, indicatorSize);
+        // Позиція визначає центр індикатора. Розмір змінюється навколо
+        // цієї точки, тому маркер не зміщується під час масштабування.
+        const positionReferenceSize = 30;
+        const anchorX =
+            ((size - positionReferenceSize) * (horizontalPosition + 100)) / 200 +
+            positionReferenceSize / 2;
+        const anchorY =
+            ((size - positionReferenceSize) * (verticalPosition + 100)) / 200 +
+            positionReferenceSize / 2;
         dot.set_position(
-            Math.round(((size - dotWidth) * (horizontalPosition + 100)) / 200),
-            Math.round(((size - dotHeight) * (verticalPosition + 100)) / 200),
+            Math.round(anchorX - indicatorSize / 2),
+            Math.round(anchorY - indicatorSize / 2),
         );
         dot.queue_repaint();
 

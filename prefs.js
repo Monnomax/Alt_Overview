@@ -682,59 +682,169 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
         edgeFadeRow.add_suffix(edgeFadeControl.button);
         gridGroup.add(edgeFadeRow);
 
+        this._ensureRunningIndicatorSizeSetting(settings);
+
         const runningIndicatorGroup = new Adw.PreferencesGroup({
             title: _("Індикатор активних програм"),
         });
         page.add(runningIndicatorGroup);
 
-        for (const [title, settingsKey, lower, upper] of [
-            [_("Ширина"), "app-grid-running-indicator-width", 4, 100],
-            [_("Висота"), "app-grid-running-indicator-height", 4, 100],
-            [_("Кількість кутів"), "app-grid-running-indicator-corners", 3, 12],
+        const indicatorEnabledRow = new Adw.SwitchRow({
+            title: _("Показувати індикатори"),
+        });
+        settings.bind(
+            "app-grid-running-indicator-enabled",
+            indicatorEnabledRow,
+            "active",
+            Gio.SettingsBindFlags.DEFAULT,
+        );
+        runningIndicatorGroup.add(indicatorEnabledRow);
+
+        const indicatorPreviewRow = new Adw.ActionRow({
+            title: _("Попередній перегляд"),
+        });
+        const indicatorPreview = this._buildRunningIndicatorPreview(settings);
+        indicatorPreviewRow.add_suffix(indicatorPreview);
+        runningIndicatorGroup.add(indicatorPreviewRow);
+
+        const dynamicColorRow = new Adw.ActionRow({
+            title: _("Джерело кольору"),
+        });
+        const dynamicColorDropdown = new Gtk.DropDown({
+            model: new Gtk.StringList({
+                strings: [
+                    _("Усереднений колір піктограми"),
+                    _("Колір теми GNOME"),
+                ],
+            }),
+            valign: Gtk.Align.CENTER,
+        });
+        const refreshDynamicColor = () => {
+            dynamicColorDropdown.set_selected(
+                settings.get_boolean("app-grid-running-indicator-dynamic-color")
+                    ? 0
+                    : 1,
+            );
+        };
+        refreshDynamicColor();
+        dynamicColorDropdown.connect("notify::selected", () => {
+            if (dynamicColorDropdown.selected < 0 || dynamicColorDropdown.selected > 1)
+                return;
+            const useIconColor = dynamicColorDropdown.selected === 0;
+            if (
+                settings.get_boolean("app-grid-running-indicator-dynamic-color") !==
+                useIconColor
+            )
+                settings.set_boolean(
+                    "app-grid-running-indicator-dynamic-color",
+                    useIconColor,
+                );
+        });
+        const dynamicColorChangedId = settings.connect(
+            "changed::app-grid-running-indicator-dynamic-color",
+            refreshDynamicColor,
+        );
+        dynamicColorDropdown.connect("destroy", () =>
+            settings.disconnect(dynamicColorChangedId),
+        );
+        dynamicColorRow.add_suffix(dynamicColorDropdown);
+        runningIndicatorGroup.add(dynamicColorRow);
+
+        const indicatorSizeGroup = new Adw.PreferencesGroup({
+            title: _("Розмір і форма"),
+        });
+        page.add(indicatorSizeGroup);
+
+        const sizeRow = new Adw.ActionRow({
+            title: _("Розмір"),
+        });
+        const sizeControl = this._buildSettingsButtonRegulator(
+            settings,
+            "app-grid-running-indicator-size",
+            { lower: 30, upper: 60, step: 5 },
+        );
+        sizeRow.add_suffix(sizeControl.button);
+        indicatorSizeGroup.add(sizeRow);
+
+        const shapeNames = [
+            _("Трикутник"),
+            _("Квадрат"),
+            _("П'ятикутник"),
+            _("Шестикутник"),
+            _("Коло"),
+        ];
+        const shapeValues = [3, 4, 5, 6, 0];
+        const shapeRow = new Adw.ActionRow({
+            title: _("Форма"),
+        });
+        const shapeDropdown = new Gtk.DropDown({
+            model: new Gtk.StringList({ strings: shapeNames }),
+            valign: Gtk.Align.CENTER,
+        });
+        const currentShape = settings.get_int("app-grid-running-indicator-corners");
+        if (!shapeValues.includes(currentShape)) {
+            const normalizedShape = Math.max(3, Math.min(6, currentShape));
+            settings.set_int("app-grid-running-indicator-corners", normalizedShape);
+        }
+        const refreshShape = () => {
+            const corners = settings.get_int("app-grid-running-indicator-corners");
+            const selected = shapeValues.indexOf(corners);
+            if (selected >= 0 && shapeDropdown.selected !== selected)
+                shapeDropdown.set_selected(selected);
+        };
+        refreshShape();
+        shapeDropdown.connect("notify::selected", () => {
+            const selected = shapeDropdown.selected;
+            if (selected < 0 || selected >= shapeValues.length) return;
+            const corners = shapeValues[selected];
+            if (settings.get_int("app-grid-running-indicator-corners") !== corners)
+                settings.set_int("app-grid-running-indicator-corners", corners);
+        });
+        const shapeChangedId = settings.connect(
+            "changed::app-grid-running-indicator-corners",
+            refreshShape,
+        );
+        shapeDropdown.connect("destroy", () =>
+            settings.disconnect(shapeChangedId),
+        );
+        shapeRow.add_suffix(shapeDropdown);
+        indicatorSizeGroup.add(shapeRow);
+
+        const radiusRow = new Adw.ActionRow({
+            title: _("Заокруглення кутів"),
+        });
+        const radiusControl = this._buildSettingsButtonRegulator(
+            settings,
+            "app-grid-running-indicator-radius",
+            { lower: 0, upper: 50, step: 1 },
+        );
+        radiusRow.add_suffix(radiusControl.button);
+        indicatorSizeGroup.add(radiusRow);
+
+        const indicatorPositionGroup = new Adw.PreferencesGroup({
+            title: _("Розташування"),
+        });
+        page.add(indicatorPositionGroup);
+
+        for (const [title, settingsKey] of [
             [
-                _("Заокруглення вершин"),
-                "app-grid-running-indicator-radius",
-                0,
-                50,
-            ],
-            [
-                _("Позиція по горизонталі"),
+                _("Горизонтальне зміщення"),
                 "app-grid-running-indicator-position-x",
-                -150,
-                150,
             ],
             [
-                _("Позиція по вертикалі"),
+                _("Вертикальне зміщення"),
                 "app-grid-running-indicator-position-y",
-                -150,
-                150,
             ],
         ]) {
             const row = new Adw.ActionRow({ title });
             const control = this._buildSettingsButtonRegulator(
                 settings,
                 settingsKey,
-                { lower, upper, step: 1 },
+                { lower: -150, upper: 150, step: 5 },
             );
             row.add_suffix(control.button);
-            runningIndicatorGroup.add(row);
+            indicatorPositionGroup.add(row);
         }
-
-        const dynamicColorRow = new Adw.ActionRow({
-            title: _("Динамічний колір"),
-        });
-        const dynamicColorSwitch = new Gtk.Switch({
-            valign: Gtk.Align.CENTER,
-        });
-        settings.bind(
-            "app-grid-running-indicator-dynamic-color",
-            dynamicColorSwitch,
-            "active",
-            Gio.SettingsBindFlags.DEFAULT,
-        );
-        dynamicColorRow.add_suffix(dynamicColorSwitch);
-        dynamicColorRow.activatable_widget = dynamicColorSwitch;
-        runningIndicatorGroup.add(dynamicColorRow);
 
         const animationGroup = new Adw.PreferencesGroup({
             title: _("Стиль появи сітки"),
@@ -1617,6 +1727,242 @@ export default class OverviewBackgroundPreferences extends ExtensionPreferences 
             row,
             refresh: regulator.refresh,
         };
+    }
+
+    _ensureRunningIndicatorSizeSetting(settings) {
+        if (settings.get_user_value("app-grid-running-indicator-size")) return;
+
+        const oldWidth = settings.get_int("app-grid-running-indicator-width");
+        const oldHeight = settings.get_int("app-grid-running-indicator-height");
+        const average = (oldWidth + oldHeight) / 2;
+        const migratedSize = Math.max(
+            30,
+            Math.min(60, Math.round(average / 5) * 5),
+        );
+        settings.set_int("app-grid-running-indicator-size", migratedSize);
+    }
+
+    _buildRunningIndicatorPreview(settings) {
+        const preview = new Gtk.DrawingArea({
+            content_width: 124,
+            content_height: 112,
+            halign: Gtk.Align.CENTER,
+            valign: Gtk.Align.CENTER,
+        });
+
+        const settingKeys = new Set([
+            "app-grid-running-indicator-enabled",
+            "app-grid-running-indicator-size",
+            "app-grid-running-indicator-corners",
+            "app-grid-running-indicator-radius",
+            "app-grid-running-indicator-position-x",
+            "app-grid-running-indicator-position-y",
+            "app-grid-running-indicator-dynamic-color",
+        ]);
+
+        const roundedRectangle = (cr, x, y, width, height, radius) => {
+            const r = Math.max(0, Math.min(radius, width / 2, height / 2));
+            cr.newPath();
+            if (r <= 0) {
+                cr.rectangle(x, y, width, height);
+                return;
+            }
+            cr.arc(x + width - r, y + r, r, -Math.PI / 2, 0);
+            cr.arc(x + width - r, y + height - r, r, 0, Math.PI / 2);
+            cr.arc(x + r, y + height - r, r, Math.PI / 2, Math.PI);
+            cr.arc(x + r, y + r, r, Math.PI, Math.PI * 1.5);
+            cr.closePath();
+        };
+
+        const drawIndicator = (cr, x, y, width, height, corners, radius, color) => {
+            cr.setSourceRGBA(color[0], color[1], color[2], 1);
+            if (Math.round(corners) === 0) {
+                cr.arc(
+                    x + width / 2,
+                    y + height / 2,
+                    Math.min(width, height) / 2 - 0.75,
+                    0,
+                    Math.PI * 2,
+                );
+                cr.fill();
+                return;
+            }
+
+            const count = Math.max(3, Math.min(6, Math.round(corners) || 4));
+            const startAngle = count % 2 === 0
+                ? -Math.PI / 2 - Math.PI / count
+                : -Math.PI / 2;
+            const angles = Array.from(
+                { length: count },
+                (_value, index) => startAngle + (2 * Math.PI * index) / count,
+            );
+            const maxX = Math.max(...angles.map((angle) => Math.abs(Math.cos(angle))));
+            const maxY = Math.max(...angles.map((angle) => Math.abs(Math.sin(angle))));
+            const inset = 0.75;
+            const polygonRadius = Math.min(
+                (width / 2 - inset) / maxX,
+                (height / 2 - inset) / maxY,
+            );
+            if (!Number.isFinite(polygonRadius) || polygonRadius <= 0) return;
+
+            const centerX = x + width / 2;
+            const centerY = y + height / 2;
+            const vertices = angles.map((angle) => ({
+                x: centerX + Math.cos(angle) * polygonRadius,
+                y: centerY + Math.sin(angle) * polygonRadius,
+            }));
+
+            cr.setSourceRGBA(color[0], color[1], color[2], 1);
+            const sideLength = Math.hypot(
+                vertices[1].x - vertices[0].x,
+                vertices[1].y - vertices[0].y,
+            );
+            const exteriorAngle = (2 * Math.PI) / count;
+            const interiorAngle = Math.PI - exteriorAngle;
+            const tangentFactor = Math.tan(interiorAngle / 2);
+            const cornerRadius = Math.min(
+                Math.max(0, radius),
+                (sideLength / 2) * tangentFactor,
+            );
+
+            if (cornerRadius <= 0.01) {
+                cr.moveTo(vertices[0].x, vertices[0].y);
+                for (let index = 1; index < vertices.length; index++)
+                    cr.lineTo(vertices[index].x, vertices[index].y);
+                cr.closePath();
+            } else {
+                const tangentDistance = cornerRadius / tangentFactor;
+                const bisectorDistance = cornerRadius / Math.sin(interiorAngle / 2);
+                const roundedCorners = vertices.map((vertex, index) => {
+                    const previous = vertices[(index - 1 + count) % count];
+                    const next = vertices[(index + 1) % count];
+                    const toPrevious = {
+                        x: (previous.x - vertex.x) / sideLength,
+                        y: (previous.y - vertex.y) / sideLength,
+                    };
+                    const toNext = {
+                        x: (next.x - vertex.x) / sideLength,
+                        y: (next.y - vertex.y) / sideLength,
+                    };
+                    const bisectorX = toPrevious.x + toNext.x;
+                    const bisectorY = toPrevious.y + toNext.y;
+                    const bisectorLength = Math.hypot(bisectorX, bisectorY);
+                    const entry = {
+                        x: vertex.x + toPrevious.x * tangentDistance,
+                        y: vertex.y + toPrevious.y * tangentDistance,
+                    };
+                    const center = {
+                        x: vertex.x + (bisectorX / bisectorLength) * bisectorDistance,
+                        y: vertex.y + (bisectorY / bisectorLength) * bisectorDistance,
+                    };
+                    return {
+                        entry,
+                        center,
+                        startAngle: Math.atan2(
+                            entry.y - center.y,
+                            entry.x - center.x,
+                        ),
+                    };
+                });
+
+                cr.moveTo(roundedCorners[0].entry.x, roundedCorners[0].entry.y);
+                for (let index = 0; index < count; index++) {
+                    const corner = roundedCorners[index];
+                    cr.arc(
+                        corner.center.x,
+                        corner.center.y,
+                        cornerRadius,
+                        corner.startAngle,
+                        corner.startAngle + exteriorAngle,
+                    );
+                    const nextCorner = roundedCorners[(index + 1) % count];
+                    cr.lineTo(nextCorner.entry.x, nextCorner.entry.y);
+                }
+                cr.closePath();
+            }
+            cr.fill();
+        };
+
+        preview.set_draw_func((_area, cr, width, height) => {
+            const canvasWidth = 124;
+            const canvasHeight = 112;
+            cr.save();
+            cr.translate(
+                (width - canvasWidth) / 2,
+                (height - canvasHeight) / 2,
+            );
+
+            // Невелика умовна піктограма програми.
+            roundedRectangle(cr, 25, 20, 76, 76, 17);
+            cr.setSourceRGBA(0.08, 0.10, 0.14, 0.18);
+            cr.fill();
+            roundedRectangle(cr, 24, 18, 76, 76, 17);
+            cr.setSourceRGBA(0.25, 0.29, 0.36, 1);
+            cr.fill();
+
+            roundedRectangle(cr, 43, 39, 38, 34, 6);
+            cr.setSourceRGBA(0.88, 0.91, 0.95, 0.96);
+            cr.fill();
+            cr.setSourceRGBA(0.36, 0.42, 0.51, 1);
+            cr.setLineWidth(2);
+            cr.moveTo(44, 47);
+            cr.lineTo(80, 47);
+            cr.stroke();
+            cr.arc(47, 43, 1.2, 0, Math.PI * 2);
+            cr.fill();
+            cr.arc(51, 43, 1.2, 0, Math.PI * 2);
+            cr.fill();
+
+            if (settings.get_boolean("app-grid-running-indicator-enabled")) {
+                const previewScale = 0.78;
+                const iconSize = 76;
+                const indicatorSize = settings.get_int(
+                    "app-grid-running-indicator-size",
+                ) * previewScale;
+                const positionX = settings.get_int(
+                    "app-grid-running-indicator-position-x",
+                );
+                const positionY = settings.get_int(
+                    "app-grid-running-indicator-position-y",
+                );
+                // Позиція задає центр індикатора, тому зміна розміру
+                // не пересуває його відносно піктограми.
+                const positionReferenceSize = 30 * previewScale;
+                const anchorX = 24 +
+                    ((iconSize - positionReferenceSize) * (positionX + 100)) / 200 +
+                    positionReferenceSize / 2;
+                const anchorY = 18 +
+                    ((iconSize - positionReferenceSize) * (positionY + 100)) / 200 +
+                    positionReferenceSize / 2;
+                const indicatorX = anchorX - indicatorSize / 2;
+                const indicatorY = anchorY - indicatorSize / 2;
+                const color = settings.get_boolean(
+                    "app-grid-running-indicator-dynamic-color",
+                )
+                    ? [0.88, 0.57, 0.32]
+                    : [0.91, 0.93, 0.96];
+
+                drawIndicator(
+                    cr,
+                    indicatorX,
+                    indicatorY,
+                    indicatorSize,
+                    indicatorSize,
+                    settings.get_int("app-grid-running-indicator-corners"),
+                    settings.get_int("app-grid-running-indicator-radius") * previewScale,
+                    color,
+                );
+            }
+
+            cr.restore();
+        });
+
+        const changedId = settings.connect("changed", (_settings, key) => {
+            if (settingKeys.has(key)) preview.queue_draw();
+        });
+        preview.connect("destroy", () => settings.disconnect(changedId));
+
+        return preview;
     }
 
     // Один ActionRow-кнопка-регулятор масштабу іконки (0.50–1.50).
