@@ -280,6 +280,12 @@ export class AppGridWraparoundController {
         );
         if (sourceItems.length === 0) return null;
 
+        const indicatorActors =
+            appDisplay?._pageIndicators?.get_children?.() ?? [];
+        const targetPage = direction > 0 ? 0 : nPages - 1;
+        const outgoingIndicator = indicatorActors[currentPage]?.child ?? null;
+        const incomingIndicator = indicatorActors[targetPage]?.child ?? null;
+
         const [overlayX, overlayY] = overlay.get_transformed_position();
         const [containerX, containerY] =
             clipContainer.get_transformed_position();
@@ -340,6 +346,18 @@ export class AppGridWraparoundController {
             clones,
             vertical,
             pageSize,
+            indicatorTransition:
+                outgoingIndicator && incomingIndicator
+                    ? {
+                          outgoing: outgoingIndicator,
+                          incoming: incomingIndicator,
+                          outgoingOpacity: outgoingIndicator.opacity,
+                          incomingOpacity: incomingIndicator.opacity,
+                          progress: 0,
+                      }
+                    : null,
+            indicatorTimeline: null,
+            indicatorTimelineSignalIds: [],
             baseTranslationX: grid.translation_x,
             baseTranslationY: grid.translation_y,
         };
@@ -349,6 +367,8 @@ export class AppGridWraparoundController {
     _setVisualOffset(offset) {
         const visual = this._visual;
         if (!visual) return;
+
+        this._setIndicatorProgress(Math.abs(offset) / visual.pageSize);
 
         visual.grid.translation_x =
             visual.baseTranslationX + (visual.vertical ? 0 : offset);
@@ -368,6 +388,15 @@ export class AppGridWraparoundController {
             return;
         }
 
+        const durationMs = Math.max(0, Math.round(duration));
+        const indicatorTransition = visual.indicatorTransition;
+        const startProgress = indicatorTransition?.progress ?? 0;
+        const targetProgress = Math.clamp(
+            Math.abs(offset) / visual.pageSize,
+            0,
+            1,
+        );
+
         const properties = {
             translation_x: visual.vertical
                 ? visual.baseTranslationX
@@ -375,7 +404,7 @@ export class AppGridWraparoundController {
             translation_y: visual.vertical
                 ? visual.baseTranslationY + offset
                 : visual.baseTranslationY,
-            duration: Math.max(0, duration),
+            duration: durationMs,
             mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
         };
 
@@ -386,10 +415,97 @@ export class AppGridWraparoundController {
             clone.ease({
                 translation_x: visual.vertical ? 0 : offset,
                 translation_y: visual.vertical ? offset : 0,
-                duration: Math.max(0, duration),
+                duration: durationMs,
                 mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
             });
         }
+
+        if (!indicatorTransition) return;
+
+        this._clearIndicatorTimeline(visual);
+
+        if (durationMs === 0 || startProgress === targetProgress) {
+            this._setIndicatorProgress(targetProgress);
+            return;
+        }
+
+        // Drive both indicator opacities from one frame-clock timeline.
+        // It uses the same actor and easing curve as the grid transition,
+        // avoiding two independent opacity transitions that can drift.
+        const timeline = Clutter.Timeline.new_for_actor(
+            visual.grid,
+            durationMs,
+        );
+        timeline.set_progress_mode(Clutter.AnimationMode.EASE_OUT_CUBIC);
+
+        const updateId = timeline.connect("new-frame", () => {
+            if (
+                this._visual !== visual ||
+                visual.indicatorTimeline !== timeline
+            )
+                return;
+
+            const easedProgress = timeline.get_progress();
+            const progress =
+                startProgress +
+                (targetProgress - startProgress) * easedProgress;
+            this._setIndicatorProgress(progress);
+        });
+
+        const completedId = timeline.connect("completed", () => {
+            if (
+                this._visual !== visual ||
+                visual.indicatorTimeline !== timeline
+            )
+                return;
+
+            this._setIndicatorProgress(targetProgress);
+            this._clearIndicatorTimeline(visual, false);
+        });
+
+        visual.indicatorTimeline = timeline;
+        visual.indicatorTimelineSignalIds = [updateId, completedId];
+        timeline.start();
+    }
+
+    _clearIndicatorTimeline(visual, stop = true) {
+        const timeline = visual?.indicatorTimeline;
+        if (!timeline) return;
+
+        visual.indicatorTimeline = null;
+        const signalIds = visual.indicatorTimelineSignalIds ?? [];
+        visual.indicatorTimelineSignalIds = [];
+
+        for (const id of signalIds) {
+            try {
+                timeline.disconnect(id);
+            } catch (_error) {}
+        }
+
+        if (stop) {
+            try {
+                timeline.stop();
+            } catch (_error) {}
+        }
+    }
+
+    _setIndicatorProgress(progress) {
+        const transition = this._visual?.indicatorTransition;
+        if (!transition) return;
+
+        const fraction = Math.clamp(progress, 0, 1);
+        transition.progress = fraction;
+
+        transition.outgoing.opacity = Math.round(
+            transition.outgoingOpacity +
+                (transition.incomingOpacity - transition.outgoingOpacity) *
+                    fraction,
+        );
+        transition.incoming.opacity = Math.round(
+            transition.incomingOpacity +
+                (transition.outgoingOpacity - transition.incomingOpacity) *
+                    fraction,
+        );
     }
 
     _commitPage(targetPage, originalGoToPage) {
@@ -411,6 +527,16 @@ export class AppGridWraparoundController {
     _cancelVisuals() {
         const visual = this._visual;
         if (!visual) return;
+
+        this._clearIndicatorTimeline(visual);
+
+        if (visual.indicatorTransition) {
+            try {
+                this._appDisplay?._pageIndicators?.setCurrentPosition?.(
+                    visual.grid.currentPage ?? 0,
+                );
+            } catch (_error) {}
+        }
 
         try {
             visual.grid.remove_transition("translation_x");

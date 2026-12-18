@@ -169,7 +169,8 @@ export class AppIconGestureController {
             });
 
             middleClickGesture.connect("recognize", () => {
-                if (this._isActorUsable(item)) this._closeAppWindows(item);
+                if (this._isActorUsable(item))
+                    this._animateMiddleClick(item);
             });
 
             icon.add_action(middleClickGesture);
@@ -275,7 +276,8 @@ export class AppIconGestureController {
             item.z_position = this._hoverZPosition;
             item._updateMultiline();
 
-            this._animationController.animate(item, "hover", true);
+            if (!item._chMiddleClickAnimationPending)
+                this._animationController.animate(item, "hover", true);
 
             return Clutter.EVENT_PROPAGATE;
         });
@@ -303,16 +305,71 @@ export class AppIconGestureController {
             item.z_position = 0;
             item._updateMultiline();
 
-            this._animationController.animate(item, "hover", false);
+            if (!item._chMiddleClickAnimationPending)
+                this._animationController.animate(item, "hover", false);
 
             return Clutter.EVENT_PROPAGATE;
         });
 
         item._chPressHandlerId = item.connect("notify::pressed", () => {
-            if (this._isActorUsable(item) && item._chIconHovered)
+            if (
+                this._isActorUsable(item) &&
+                item._chIconHovered &&
+                !item._chMiddleClickAnimationPending
+            )
                 this._animationController.animate(item, "press");
         });
     }
+    _animateMiddleClick(item) {
+        if (item._chMiddleClickAnimationPending) return;
+
+        const animationController = this._animationController;
+        if (!animationController) {
+            this._closeAppWindows(item);
+            return;
+        }
+
+        item._chMiddleClickAnimationPending = true;
+
+        const finish = () => {
+            item._chMiddleClickAnimationPending = false;
+
+            if (this._isActorUsable(item) && item._chIconHovered)
+                animationController.animate(item, "hover", true);
+        };
+
+        const animationStarted = animationController.animate(
+            item,
+            "press",
+            true,
+            () => {
+                if (!item._chMiddleClickAnimationPending) return;
+
+                try {
+                    this._closeAppWindows(item);
+                } finally {
+                    const releaseAnimationStarted =
+                        animationController.animate(
+                            item,
+                            "press",
+                            false,
+                            finish,
+                        );
+
+                    if (!releaseAnimationStarted) finish();
+                }
+            },
+        );
+
+        if (!animationStarted && item._chMiddleClickAnimationPending) {
+            try {
+                this._closeAppWindows(item);
+            } finally {
+                finish();
+            }
+        }
+    }
+
     _closeAppWindows(item) {
         const app = item?.app;
         if (!app) return;
@@ -365,6 +422,7 @@ export class AppIconGestureController {
 
         item._chMiddleClickGesture = null;
         item._chMiddleClickGestureActor = null;
+        item._chMiddleClickAnimationPending = false;
 
         item._chRightClickGesture = null;
         item._chRightClickGestureActor = null;
